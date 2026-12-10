@@ -15,12 +15,14 @@ from .core import DomainError, VoteStore, compact, now_ms
 from . import observations as obs
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
-RESERVED = {"admin", "api", "players", "assets", "shows", "s"}
+RESERVED = {"admin", "api", "players", "assets", "shows", "s", "screen", "media"}
 
 
 class ShowRegistry:
     def __init__(self, root: VoteStore, runtime_factory):
         self.root = root
+        self.poster_directory = Path(root.config.db_path).resolve().parent / "posters"
+        root.poster_directory = self.poster_directory
         self.factory = runtime_factory
         root.show_slug = "default"
         self.runtimes = {"default": runtime_factory(root)}
@@ -47,6 +49,10 @@ class ShowRegistry:
             config = replace(self.root.config, db_path=str(path))
             store = VoteStore(config)
             store.show_slug = slug
+            store.poster_directory = self.poster_directory
+            # A dormant show's old messages must also honor a global nickname review.
+            for row in store.db.execute("SELECT id FROM users").fetchall():
+                self.ensure_user(store, row["id"])
             self.runtimes[slug] = self.factory(store)
         return slug, self.runtimes[slug]
 
@@ -56,14 +62,37 @@ class ShowRegistry:
         identity = self.root.db.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
         if not identity:
             raise DomainError(401, "session_required", "观众身份已失效，请重新进入。")
-        existing = store.db.execute("SELECT username,fingerprint FROM users WHERE id=?", (user_id,)).fetchone()
-        if existing and existing["username"] == identity["username"] and existing["fingerprint"] == identity["fingerprint"]:
+        existing = store.db.execute("SELECT username,fingerprint,nickname_status,nickname_reason FROM users WHERE id=?", (user_id,)).fetchone()
+        if existing and existing["username"] == identity["username"] and existing["fingerprint"] == identity["fingerprint"] and existing["nickname_status"] == identity["nickname_status"] and existing["nickname_reason"] == identity["nickname_reason"]:
             return
         with store.transaction():
             store.db.execute("INSERT OR IGNORE INTO users(id,created_at,last_seen_at,username,fingerprint,fingerprint_version) VALUES (?,?,?,?,?,?)", (user_id, identity["created_at"], now_ms(), identity["username"], identity["fingerprint"], identity["fingerprint_version"]))
-            store.db.execute("UPDATE users SET username=?,version=version+1 WHERE id=? AND username!=?", (identity["username"], user_id, identity["username"]))
+            store.db.execute("UPDATE users SET username=?,nickname_status=?,nickname_reason=?,version=version+1 WHERE id=?", (identity["username"], identity["nickname_status"], identity["nickname_reason"], user_id))
+            from .live import display_name
+            store.db.execute("UPDATE messages SET username=? WHERE user_id=?", (display_name(identity), user_id))
             store.db.execute("UPDATE users SET fingerprint=?,fingerprint_version=? WHERE id=?", (identity["fingerprint"], identity["fingerprint_version"], user_id))
         store.user_cache.pop(user_id, None)
+        for message in store.messages:
+            if message["user_id"] == user_id:
+                message["username"] = display_name(identity)
+        store.invalidate()
+        store.live.invalidate_names()
+
+    def propagate_review(self, source, user_id):
+        """The root identity is authoritative, so review survives lazily reopened shows."""
+        row = source.db.execute("SELECT nickname_status,nickname_reason,username FROM users WHERE id=?", (user_id,)).fetchone()
+        if source is not self.root:
+            with self.root.transaction():
+                self.root.db.execute("UPDATE users SET nickname_status=?,nickname_reason=?,version=version+1 WHERE id=?", (row["nickname_status"], row["nickname_reason"], user_id))
+                from .live import display_name
+                self.root.db.execute("UPDATE messages SET username=? WHERE user_id=?", (display_name(row), user_id))
+            self.root.user_cache.pop(user_id, None)
+            self.root.live.invalidate_names()
+            self.root.reload()
+        for runtime in self.runtimes.values():
+            store = runtime.store
+            if store is not self.root and store.db.execute("SELECT 1 FROM users WHERE id=?", (user_id,)).fetchone():
+                self.ensure_user(store, user_id)
 
     def catalog(self):
         rows = self.root.db.execute("SELECT * FROM show_registry ORDER BY created_at,slug").fetchall()
@@ -112,6 +141,7 @@ class ShowRegistry:
                     raise DomainError(409, "show_exists", "场次数据文件已存在，请使用其他路径。")
                 store = VoteStore(replace(self.root.config, db_path=str(path), title=title))
                 store.show_slug = slug
+                store.poster_directory = self.poster_directory
                 self.runtimes[slug] = self.factory(store)
                 self.root.db.execute("INSERT INTO show_registry VALUES (?,?,?)", (slug, title, now_ms()))
             elif not exists:
@@ -131,6 +161,7 @@ class ShowRegistry:
     def export(self, slug):
         slug, runtime = self.get(slug)
         store = runtime.store
+        store.live.checkpoint()
         with store.lock:
             store.db.execute("BEGIN")
             try:
@@ -144,6 +175,10 @@ class ShowRegistry:
                     user = people[member["user_id"]]
                     audience.append({**member, "username": user["username"], "banned_until": user["banned_until"], "fingerprint_hmac": user["fingerprint"], "fingerprint_version": user["fingerprint_version"]})
                 data = {"actors": rows("contestants"), "audience": audience, "messages": rows("messages"), "votes": rows("votes"), "adjustments": rows("adjustments"), "audit": rows("audit"), "observations": rows("observations"), "stage_windows": rows("stage_windows")}
+                data["raffle_rounds"] = rows("raffle_rounds")
+                data["raffle_entries"] = rows("raffle_entries")
+                data["live_settings"] = [{"settings": compact(store.live.config)}]
+                data["nickname_reviews"] = [{"user_id": u["id"], "username": u["username"], "status": u["nickname_status"], "reason": u["nickname_reason"]} for u in users]
                 data["show_audit"] = [dict(r) for r in self.root.db.execute("SELECT * FROM show_audit WHERE json_extract(detail,'$.slug')=?", (slug,))]
                 started = int(store.db.execute("SELECT value FROM observation_meta WHERE key='started_at'").fetchone()[0])
                 members_by_stage = defaultdict(list)

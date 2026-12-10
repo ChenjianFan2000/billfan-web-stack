@@ -88,6 +88,7 @@ def test_vote_message_ban_and_audience_isolation(client):
     first = join(client, "default")
     second = join(client, "second", first)
     assert first["userId"] == second["userId"]
+    client.put("/api/profile?show=default", json={"username": "现场的观众"}, headers=auth(first)).raise_for_status()
     body = {"voted": True, "epoch": actor["epoch"], "requestId": rid()}
     assert client.put("/api/votes/" + actor["id"] + "?show=second", json=body, headers=auth(first)).status_code == 404
     assert client.put("/api/votes/" + actor["id"] + "?show=default", json=body, headers=auth(first)).status_code == 200
@@ -111,7 +112,7 @@ def test_stage_arrival_dedup_and_complete_export(client):
     newcomer = join(client, "default")
     join(client, "default", newcomer)
     join(client, "default", before)
-    client.put("/api/profile?show=default", json={"username": "新观众"}, headers=auth(newcomer)).raise_for_status()
+    client.put("/api/profile?show=default", json={"username": "新来的观众"}, headers=auth(newcomer)).raise_for_status()
     request_id = rid()
     for _ in range(2):
         client.put("/api/votes/" + actor["id"] + "?show=default", json={"voted": True, "epoch": actor["epoch"], "requestId": request_id}, headers=auth(newcomer)).raise_for_status()
@@ -125,7 +126,7 @@ def test_stage_arrival_dedup_and_complete_export(client):
     assert summary["new_audience"] == 1 and summary["vote_actions"] == 2
     assert summary["cast_actions"] == 1 and summary["cancel_actions"] == 1
     assert summary["messages_during_stage"] == 1
-    assert any(m["deleted_at"] and m["username"] == "新观众" for m in info["messages"])
+    assert any(m["deleted_at"] and m["username"] == "新来的观众" for m in info["messages"])
     assert len(info["audience"]) == 2
     assert any(o["kind"] == "vote_rejected" for o in info["observations"])
     assert info["network_summary"][0]["unique_audience"] == 2
@@ -281,21 +282,21 @@ def test_shared_nickname_and_private_events_do_not_create_default_members(client
     viewer = join(client, "second")
     root = client.app.state.registry.root
     assert root.db.execute("SELECT COUNT(*) FROM event_members").fetchone()[0] == 0
-    client.put("/api/profile?show=second", json={"username": "跨场昵称"}, headers=auth(viewer)).raise_for_status()
+    client.put("/api/profile?show=second", json={"username": "跨场的昵称"}, headers=auth(viewer)).raise_for_status()
     assert export(client, "default")["audience"] == []
     assert export(client, "default")["observations"] == []
     joined = join(client, "default", viewer)
-    assert joined["snapshot"]["me"]["username"] == "跨场昵称"
+    assert joined["snapshot"]["me"]["username"] == "跨场的昵称"
     registry = client.app.state.registry
     one = registry.get("default")[1].hub.subscribe(viewer["userId"])
     two = registry.get("second")[1].hub.subscribe(viewer["userId"])
     other = registry.get("second")[1].hub.subscribe("different-person")
-    client.put("/api/profile?show=default", json={"username": "再次修改"}, headers=auth(viewer)).raise_for_status()
+    client.put("/api/profile?show=default", json={"username": "再次的修改"}, headers=auth(viewer)).raise_for_status()
     for channel in (one, two):
         frame = channel.queue.get_nowait()
-        assert "event: me" in frame and "再次修改" in frame
+        assert "event: me" in frame and "再次的修改" in frame
     assert other.queue.empty()
-    assert client.get("/api/snapshot?show=second", headers=auth(viewer)).json()["me"]["username"] == "再次修改"
+    assert client.get("/api/snapshot?show=second", headers=auth(viewer)).json()["me"]["username"] == "再次的修改"
 
 
 def test_vote_noop_is_observed_but_retry_is_not_duplicated(client):

@@ -1,5 +1,6 @@
-import {VoteClient, storedPreference, setPreference} from './api.js?v=3';
-import {$, $$, node, button, toast, timeText, voteStatus, showStatus, errorMessage, setupModals, openModal, closeModal, renderConnection} from './ui.js?v=3';
+import {VoteClient, storedPreference, setPreference} from './api.js?v=4';
+import {$, $$, node, button, toast, timeText, voteStatus, showStatus, errorMessage, setupModals, openModal, closeModal, renderConnection} from './ui.js?v=4';
+import {LiveMobile} from './mobile-live.js?v=4';
 
 const client = new VoteClient();
 const page = document.body.dataset.page;
@@ -14,7 +15,9 @@ setupModals();
 const candidates = () => client.state?.contestants || [];
 const votedFor = id => (client.state?.me?.votes || []).includes(id);
 const current = () => candidates().find(c => c.id === client.state?.currentId);
-const voteReady = c => c?.voting === 'open' && client.live && !client.pending.size && Date.now() >= client.nextVoteAt;
+const voteReady = c => c?.voting === 'open' && client.live && !client.pending.size && Date.now() >= client.nextVoteAt &&
+  (!client.state?.live || client.state.live.mode === 'vote') &&
+  (c.role !== 'mentor' || c.id === client.state?.currentId && !votedFor(c.id));
 
 function adjustmentList(contestant, target) {
   target.replaceChildren();
@@ -28,6 +31,13 @@ function renderCurrent() {
   $('#round-number').textContent = c ? 'NO. ' + String(c.order+1).padStart(2,'0') : 'NO. —';
   $('#performer-name').textContent = c?.name || '好戏，即将开场';
   $('#performer-group').textContent = c ? (c.group ? c.group + ' · ' : '') + showStatus(c) : '主持人选定选手后，就可以在这里投票';
+  const poster = $('.mascot');
+  if (poster) {
+    const source = c?.posterUrl || '/assets/mascot-jump.jpg';
+    if (poster.getAttribute('src') !== source) poster.src = source;
+    poster.alt = c?.posterUrl ? c.name + '的海报' : '旦口吉祥物为你加油';
+    poster.classList.toggle('live-poster', Boolean(c?.posterUrl));
+  }
   $('#voting-state').textContent = voteStatus(c);
   $('#voting-state').className = 'badge ' + (c?.voting || 'pending');
   const vote = $('#vote-button'); vote.disabled = !voteReady(c); vote.classList.toggle('voted', Boolean(voted));
@@ -36,12 +46,17 @@ function renderCurrent() {
   const note = $('#vote-note'); note.classList.toggle('success', Boolean(voted));
   note.textContent = !client.state ? '正在找回你的投票状态…' : !c ? '现场准备好后，你的这一票随时就位。' : saving ? '请稍候，以服务器确认结果为准' : c.voting === 'locked' ? (voted ? '这一票已保存，谢谢你的支持。' : '投票已结束，继续为下一位选手加油。') : c.voting === 'pending' ? '开票后，点击按钮即可支持这位选手。' : voted ? '你的选择已保存，锁票前可随时取消。' : '每位选手限一票，锁票前可随时修改。';
   const result = $('#released-votes'); result.hidden = !c || !c.published;
-  if (c?.published) { result.replaceChildren(node('span','','现场公布'),node('strong','',c.votes ?? '—'),node('span','','票')); }
+  if (c?.published) { result.replaceChildren(node('span','','现场公布'),node('strong','',c.votes ?? '—'),node('span','',c.role === 'mentor' ? '颗蛋' : '票')); }
   adjustmentList(c, $('#current-adjustments'));
 }
 
 async function voteFor(c) {
   if (!voteReady(c)) return;
+  if (c.role === 'mentor') {
+    if (page === 'players') location.href = (client.directShow ? '/s/' + client.directShow : '') + '/';
+    else $('.arm-egg')?.focus();
+    return;
+  }
   const desired = !votedFor(c.id);
   try { if (await client.vote(c, desired)) toast(desired ? '这一票，已送达！' : '已取消投票，锁票前可以再支持 TA。'); }
   catch (error) { toast(errorMessage(error)); }
@@ -54,7 +69,7 @@ function renderPlayers(force = false) {
   $('#count-all').textContent = list.length;
   $('#count-performed').textContent = list.filter(c => c.status === 'performed').length;
   $('#count-mine').textContent = (client.state.me?.votes || []).length;
-  const signature = JSON.stringify([list,client.state.me?.votes,client.state.currentId,client.live,[...client.pending],Date.now() < client.nextVoteAt,filter,search]);
+  const signature = JSON.stringify([list,client.state.me?.votes,client.state.currentId,client.state.live?.mode,client.live,[...client.pending],Date.now() < client.nextVoteAt,filter,search]);
   if (!force && signature === lastPlayersSignature) return; lastPlayersSignature = signature;
   const focused = document.activeElement?.dataset?.voteId;
   const visible = list.filter(c => (filter !== 'mine' || votedFor(c.id)) && (filter !== 'open' || c.voting === 'open') && (!search || (c.name + ' ' + c.group).toLowerCase().includes(search)));
@@ -69,13 +84,16 @@ function renderPlayers(force = false) {
     const mine = votedFor(c.id), card = node('article','player-card' + (c.id === client.state.currentId ? ' current' : ''));
     const top = node('div','player-top'), text = node('div','player-text');
     top.append(node('span','player-order',String(c.order+1).padStart(2,'0')));
+    if (c.posterUrl) { const image = node('img','player-poster'); image.src = c.posterUrl; image.alt = c.name + '的海报'; image.loading = 'lazy'; top.append(image); }
     text.append(node('h2','',c.name),node('p','',c.group || '未分组'));
     const badges = node('div','player-badges'); badges.append(node('span','badge ' + c.voting,voteStatus(c)),node('span','badge' + (c.id===client.state.currentId?' current':''),showStatus(c)));
+    badges.append(node('span','badge role-badge',c.role === 'mentor' ? '导师' : '选手'));
     text.append(badges); top.append(text);
-    if (c.published) top.append(node('span','player-result',(c.votes ?? '—') + ' 票'));
+    if (c.published) top.append(node('span','player-result',(c.votes ?? '—') + (c.role === 'mentor' ? ' 颗蛋' : ' 票')));
     const actions = node('div','player-actions');
     actions.append(node('span','player-my-state' + (mine?' voted':''),mine ? '✓ 我已投票' : '我还未投票'));
     const action = button(client.pending.has(c.id) ? '保存中…' : c.voting === 'locked' ? '已锁票' : c.voting === 'pending' ? '未开票' : mine ? '取消投票' : '投一票','small-vote'+(mine?' voted':''),() => voteFor(c));
+    if (c.role === 'mentor') action.textContent = mine ? '已砸蛋 · 不可撤回' : c.id !== client.state.currentId ? '仅上台时可砸蛋' : '前往砸蛋 ↗';
     action.disabled = !voteReady(c); action.dataset.voteId = c.id;
     action.setAttribute('aria-label',c.name + '，' + action.textContent); actions.append(action);
     const adjusts = node('ul','adjustment-list'); adjustmentList(c,adjusts);
@@ -94,7 +112,13 @@ function renderChat() {
     fresh.forEach(m => shownMessages.add(m.id));
     if (shownMessages.size > 500) { shownMessages.clear(); messages.forEach(m => shownMessages.add(m.id)); }
     const allowed = new Set(messages.map(m => m.id));
-    $$('.danmaku-pill').forEach(pill => { if (!allowed.has(pill.dataset.messageId)) pill.remove(); });
+    const updatedMessages = new Map(messages.map(m => [m.id, m]));
+    $$('.danmaku-pill').forEach(pill => {
+      const message = updatedMessages.get(pill.dataset.messageId);
+      if (!message) pill.remove();
+      else pill.textContent = (message.username || (message.highlight ? '主持人' : '现场观众')) + '：' + message.text;
+    });
+    flightQueue = flightQueue.map(m => updatedMessages.get(m.id) || m);
     flightQueue = [...flightQueue.filter(m => allowed.has(m.id)),...(initial ? fresh.slice(-3) : fresh)].slice(-18);
     const list = $('#message-list'); list.replaceChildren();
     for (const message of messages.slice(-5).reverse()) {
@@ -119,16 +143,21 @@ function renderComposer() {
   const banned = bannedUntil > client.now();
   const seconds = Math.ceil(Math.max(0,client.nextMessageAt-Date.now())/1000);
   const sending = $('#message-form').dataset.sending === 'true';
-  $('#send-message').disabled = !client.live || banned || seconds > 0 || sending;
+  $('#send-message').disabled = !client.live || banned || seconds > 0 || sending || Boolean(client.state?.me?.needsNickname);
   $('#send-message').textContent = sending ? '发送中' : banned ? '禁言中' : seconds ? seconds+'s' : '发送 ↗';
-  $('#message-hint').textContent = banned ? '暂时无法发言，将于 ' + timeText(bannedUntil) + ' 恢复' : !client.live ? '连接恢复后就能继续发送弹幕' : '友好发言，让快乐被大家看见';
+  $('#message-hint').textContent = banned ? '暂时无法发言，将于 ' + timeText(bannedUntil) + ' 恢复' : client.state?.me?.needsNickname ? '先设置“xxx的xxx”昵称，就能发送弹幕和参加抽奖' : !client.live ? '连接恢复后就能继续发送弹幕' : '友好发言，让快乐被大家看见';
 }
 
-$('#edit-username')?.addEventListener('click', () => {
+function editNickname() {
   $('#username-input').value = client.state?.me?.username || '';
   $('#username-error').hidden = true;
+  const reason = $('#nickname-reason');
+  if (reason) { reason.hidden = !client.state?.me?.nicknameReason; reason.textContent = client.state?.me?.nicknameReason ? '昵称被退回：' + client.state.me.nicknameReason : ''; }
   openModal($('#username-dialog')); $('#username-input').focus();
-});
+}
+$('#edit-username')?.addEventListener('click', editNickname);
+$('#players-edit-username')?.addEventListener('click', editNickname);
+$$('[data-nickname-example]').forEach(element => element.addEventListener('click', () => { $('#username-input').value = element.dataset.nicknameExample; $('#username-input').focus(); }));
 $('#username-form')?.addEventListener('submit', async event => {
   event.preventDefault();
   const submit = $('#save-username'), errorBox = $('#username-error');
@@ -136,10 +165,11 @@ $('#username-form')?.addEventListener('submit', async event => {
   const username = $('#username-input').value.trim().replace(/\s+/gu, ' ');
   errorBox.hidden = true;
   if (Array.from(username).length > 20) { errorBox.textContent = '昵称最多 20 个字符。'; errorBox.hidden = false; return; }
+  if (!/^.+的.+$/u.test(username) || /[\u0000-\u001f\u007f<>]/u.test(username)) { errorBox.textContent = '请用“xxx的xxx”格式，例如“爱笑的小鱼”，前后都需要文字。'; errorBox.hidden = false; return; }
   submit.disabled = true; submit.textContent = '正在保存…';
   try {
     if (!await client.updateProfile(username)) throw new Error('观众身份已变化，请重新设置昵称。');
-    closeModal($('#username-dialog')); toast(username ? '昵称已保存，下条弹幕就会显示。' : '已恢复为“现场观众”。');
+    closeModal($('#username-dialog')); toast('昵称已保存，弹幕和抽奖都会显示。');
   } catch (error) { errorBox.textContent = errorMessage(error); errorBox.hidden = false; }
   finally { submit.disabled = false; submit.textContent = '保存昵称'; }
 });
@@ -203,6 +233,7 @@ $('#recovery-form').addEventListener('submit',async event=>{
   finally{submit.disabled=false;}
 });
 
+let nicknamePrompt = '';
 function render(){
   if(client.state?.show){
     const show=client.state.show;
@@ -214,6 +245,12 @@ function render(){
   }
   if(client.state?.title) document.title=(page==='players'?'选手名单':'现场投票')+' · '+client.state.title;
   renderCurrent();renderPlayers();renderChat();
+  const me = client.state?.me;
+  const prompt = me ? me.id + ':' + me.nicknameStatus + ':' + (me.nicknameReason || '') : '';
+  if (client.live && me?.needsNickname && prompt !== nicknamePrompt && $('#username-dialog')) {
+    nicknamePrompt = prompt; editNickname();
+  }
+  if ($('#players-edit-username')) { $('#players-edit-username').disabled = !me || !client.live; $('#players-edit-username').textContent = (me?.username || '设置我的昵称') + (me?.username ? ' · 修改' : ''); }
 }
 client.addEventListener('change',render);
 client.addEventListener('connection',()=>{renderConnection(client);render();});
@@ -239,4 +276,5 @@ window.addEventListener('pageshow',()=>{if(!client.state)boot();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!client.state)boot();});
 const restore=new URLSearchParams(location.hash.slice(1)).get('restore')||'';
 if(restore) history.replaceState(null,'',location.pathname+location.search);
+new LiveMobile(client, {editNickname});
 boot(restore);

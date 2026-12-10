@@ -1,0 +1,568 @@
+"""现场模式、节流抽奖与媒体时钟；动画与运动传感器数据留在客户端。"""
+from __future__ import annotations
+
+import copy
+import hashlib
+import io
+import json
+import math
+import re
+import secrets
+from pathlib import Path
+from typing import Any
+
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+from .core import DomainError, compact, now_ms
+
+MODES = {"vote", "standby", "mentor_result", "raffle", "finale"}
+ACTIONS = {
+    "live_mode": {"mode", "contestantId"},
+    "live_settings": {"eggThresholds"},
+    "raffle_prize": {"prize"},
+    "raffle_delete_prize": {"prizeId"},
+    "raffle_start": {"prizeId"},
+    "raffle_select": {"userIds"},
+    "raffle_finish": set(),
+    "finale_settings": {"settings"},
+    "finale_transport": {"command", "position"},
+    "nickname_review": {"userId", "decision", "reason"},
+}
+POSTER_LIMIT = 3 * 1024 * 1024
+PROGRESS_INTERVAL_MS = 700
+PROGRESS_PER_SECOND = 6
+PROGRESS_BURST = 6
+ACTIVE_MS = 25000
+MAX_RACERS = 5000
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS raffle_rounds (
+ id TEXT PRIMARY KEY, prize_id TEXT NOT NULL, prize TEXT NOT NULL,
+ started_at INTEGER NOT NULL, ends_at INTEGER NOT NULL,
+ status TEXT NOT NULL, selected_ids TEXT NOT NULL DEFAULT '[]',
+ winners TEXT NOT NULL DEFAULT '[]', finished_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS raffle_entries (
+ round_id TEXT NOT NULL REFERENCES raffle_rounds(id), user_id TEXT NOT NULL REFERENCES users(id),
+ joined_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+ progress INTEGER NOT NULL DEFAULT 0, sequence INTEGER NOT NULL DEFAULT 0,
+ claimed INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(round_id,user_id)
+);
+"""
+
+
+def valid_nickname(value: str) -> bool:
+    parts = value.split("的")
+    return len(parts) >= 2 and bool(parts[0].strip()) and bool("的".join(parts[1:]).strip())
+
+
+def display_name(row: Any) -> str:
+    if row["nickname_status"] == "rejected":
+        return "待改名的观众"
+    return row["username"] or "现场的观众"
+
+
+def defaults() -> dict[str, Any]:
+    return {
+        "mode": "vote", "resultContestantId": None, "eggThresholds": [10, 30, 60],
+        "prizes": [], "roundId": None,
+        "finale": {"bpm": 140.95, "rhythm": "straight", "hue": 225, "saturation": 78,
+                   "density": 70, "speed": 1, "auto": True, "offsetMs": 0,
+                   "playing": False, "requestedPlaying": False, "position": 0,
+                   "startedAt": 0, "revision": 0, "clockSource": "server", "screenSeenAt": 0},
+    }
+
+
+def migrate(store) -> None:
+    """Only additive migrations; existing vote and identity rows are untouched."""
+    with store.transaction():
+        fields = {
+            "users": {"nickname_status": "TEXT NOT NULL DEFAULT 'unset'", "nickname_reason": "TEXT NOT NULL DEFAULT ''"},
+            "contestants": {"role": "TEXT NOT NULL DEFAULT 'contestant'", "poster_url": "TEXT NOT NULL DEFAULT ''", "poster_face": "TEXT NOT NULL DEFAULT '{\"x\":50,\"y\":28,\"scale\":1.5}'"},
+        }
+        for table, additions in fields.items():
+            columns = {row["name"] for row in store.db.execute(f"PRAGMA table_info({table})")}
+            for column, specification in additions.items():
+                if column not in columns:
+                    store.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {specification}")
+                    if table == "users" and column == "nickname_status":
+                        for row in store.db.execute("SELECT id,username FROM users WHERE username!=''").fetchall():
+                            status = "active" if valid_nickname(row["username"]) else "legacy"
+                            store.db.execute("UPDATE users SET nickname_status=? WHERE id=?", (status, row["id"]))
+        store.db.execute("INSERT OR IGNORE INTO meta(key,value) VALUES ('live',?)", (compact(defaults()),))
+    store.db.executescript(SCHEMA)
+
+
+def number(value: Any, minimum: float, maximum: float, label: str) -> float:
+    if type(value) not in (int, float) or not math.isfinite(value) or not minimum <= value <= maximum:
+        raise DomainError(422, "invalid_input", f"{label}需在 {minimum} 至 {maximum} 之间。")
+    return value
+
+
+class LiveState:
+    def __init__(self, store):
+        self.store = store
+        self.entries: dict[str, dict[str, Any]] = {}
+        self.dirty: set[str] = set()
+        self.last_flush = now_ms()
+        self.clock_dirty = False
+        self.clock_source_id = ""
+        self.clock_lease_at = 0
+        self._names_cache = None
+        self._names_at = 0
+        self._peers_cache = []
+        self._peers_at = 0
+        self.reload()
+
+    def reload(self):
+        self.config = copy.deepcopy(self.store.meta.get("live", defaults()))
+        rid = self.config.get("roundId")
+        old_id = self.round["id"] if getattr(self, "round", None) else None
+        row = self.store.db.execute("SELECT * FROM raffle_rounds WHERE id=?", (rid,)).fetchone() if rid else None
+        self.round = dict(row) if row else None
+        if rid != old_id:
+            self.entries = {}
+            self.dirty.clear()
+            self._peers_at = 0
+            if self.round:
+                self.entries = {r["user_id"]: dict(r) for r in self.store.db.execute("SELECT * FROM raffle_entries WHERE round_id=?", (rid,))}
+        # A normal admin action must not rewind the media reports received since the last checkpoint.
+        if not hasattr(self, "finale") or self.finale["revision"] != self.config["finale"]["revision"]:
+            self.finale = copy.deepcopy(self.config["finale"])
+            self.clock_dirty = False
+
+    def save_config(self, value):
+        self.store._set_meta("live", value)
+
+    def envelope(self):
+        return {"revision": self.store.meta["revision"], "streamId": self.store.stream_id, "serverTime": now_ms()}
+
+    def finale_view(self):
+        result = dict(self.finale)
+        stamp = now_ms()
+        if result["clockSource"] == "screen" and stamp - result["screenSeenAt"] > 8000:
+            # Never keep phones racing ahead of a stalled/disconnected projection.
+            if result["playing"]:
+                result["position"] += min(8, max(0, (stamp - result["startedAt"]) / 1000))
+            result["playing"] = False
+            result["startedAt"] = stamp
+            result["clockStale"] = True
+        else:
+            result["clockStale"] = False
+        return result
+
+    def invalidate_names(self):
+        self._names_cache = None
+        self._peers_at = 0
+
+    def names(self):
+        stamp = now_ms()
+        if self._names_cache is None or stamp - self._names_at >= 1000:
+            self._names_cache = {row["id"]: display_name(row) for row in self.store.db.execute("SELECT id,username,nickname_status FROM users")}
+            self._names_at = stamp
+        return self._names_cache
+
+    def own(self, user_id):
+        row = self.entries.get(user_id)
+        return {"roundId": self.round["id"] if self.round else None, "joined": bool(row),
+                "progress": row["progress"] if row else 0, "sequence": row["sequence"] if row else 0}
+
+    def raffle_view(self, admin=False):
+        if not self.round:
+            return None
+        names = self.names()
+        stamp = now_ms()
+        if stamp - self._peers_at >= 900:
+            ranked = sorted(self.entries.values(), key=lambda row: (-row["progress"], row["joined_at"], row["user_id"]))
+            # Keep leaders and evenly spaced runners; serialization stays O(12), not O(audience).
+            indexes = set(range(min(4, len(ranked))))
+            if len(ranked) > 4:
+                indexes.update(round(i * (len(ranked) - 1) / 7) for i in range(8))
+            self._peers_cache = [{"id": ranked[i]["user_id"], "username": names.get(ranked[i]["user_id"], "现场的观众"),
+                                "progress": ranked[i]["progress"]} for i in sorted(indexes)][:12]
+            self._peers_at = stamp
+        winners = [{**winner, "username": names.get(winner["id"], winner["username"])} for winner in json.loads(self.round["winners"])]
+        result = {"id": self.round["id"], "roundId": self.round["id"], "prizeId": self.round["prize_id"],
+                  "prize": json.loads(self.round["prize"]), "status": self.round["status"],
+                  "startedAt": self.round["started_at"], "endsAt": self.round["ends_at"],
+                  "participants": len(self.entries), "peers": self._peers_cache, "winners": winners,
+                  "finishedAt": self.round["finished_at"]}
+        if admin:
+            result["selectedUserIds"] = json.loads(self.round["selected_ids"])
+        return result
+
+    def view(self, admin=False):
+        return {"mode": self.config["mode"], "resultContestantId": self.config["resultContestantId"],
+                "eggThresholds": self.config["eggThresholds"], "prizes": self.config["prizes"],
+                "raffle": self.raffle_view(admin), "finale": self.finale_view()}
+
+    def progress_event(self):
+        result = self.raffle_view()
+        return {**self.envelope(), **({key: result[key] for key in ("roundId", "participants", "peers", "status", "endsAt")} if result else {"roundId": None})}
+
+    def players(self):
+        names = self.names()
+        stamp = now_ms()
+        players = [{"id": row["user_id"], "username": names.get(row["user_id"], "现场的观众"),
+                    "progress": row["progress"], "active": stamp - row["updated_at"] <= ACTIVE_MS,
+                    "lastSeenAt": row["updated_at"]} for row in self.entries.values()]
+        players.sort(key=lambda row: (-row["progress"], row["id"]))
+        return {**self.envelope(), "roundId": self.round["id"] if self.round else None,
+                "activePlayers": players, "selectedUserIds": json.loads(self.round["selected_ids"]) if self.round else []}
+
+    def require_round(self, round_id):
+        if not self.round or self.round["id"] != round_id:
+            raise DomainError(409, "raffle_round_changed", "抽奖轮次已切换，请同步后参与。")
+        if self.config["mode"] != "raffle" or self.round["status"] != "running" or now_ms() >= self.round["ends_at"]:
+            raise DomainError(409, "raffle_closed", "本轮已结束，请等待揭晓。")
+
+    def join(self, user_id, round_id):
+        self.require_round(round_id)
+        if self.store.me(user_id)["needsNickname"]:
+            raise DomainError(409, "nickname_required", "请先设置“xxx的xxx”格式的昵称再参加抽奖。")
+        if user_id not in self.entries:
+            if len(self.entries) >= MAX_RACERS:
+                raise DomainError(409, "raffle_capacity", "本轮参与人数已达上限。")
+            stamp = now_ms()
+            row = {"round_id": round_id, "user_id": user_id, "joined_at": stamp, "updated_at": stamp,
+                   "progress": 0, "sequence": 0, "claimed": 0}
+            with self.store.transaction():
+                self.store.db.execute("INSERT INTO raffle_entries(round_id,user_id,joined_at,updated_at) VALUES (?,?,?,?)", (round_id, user_id, stamp, stamp))
+            self.entries[user_id] = row
+        return {"raffle": self.raffle_view(), "me": self.own(user_id), **self.envelope()}
+
+    def progress(self, user_id, payload):
+        self.require_round(payload["roundId"])
+        row = self.entries.get(user_id)
+        if row is None:
+            raise DomainError(409, "raffle_join_required", "请先加入本轮抽奖。")
+        sequence, claimed = payload["sequence"], payload["progress"]
+        if sequence < row["sequence"]:
+            return {"me": self.own(user_id), "endsAt": self.round["ends_at"], **self.envelope()}
+        if sequence == row["sequence"]:
+            if claimed != row["claimed"]:
+                raise DomainError(409, "raffle_sequence_conflict", "同一进度编号不能携带不同进度。")
+            return {"me": self.own(user_id), "endsAt": self.round["ends_at"], **self.envelope()}
+        self.store.limits.check("raffle", user_id, PROGRESS_INTERVAL_MS)
+        stamp = now_ms()
+        allowance = PROGRESS_BURST + int(max(0, stamp - row["joined_at"]) / 1000 * PROGRESS_PER_SECOND)
+        progress = max(row["progress"], min(claimed, allowance))
+        row.update(sequence=sequence, claimed=claimed, progress=progress, updated_at=stamp)
+        self.dirty.add(user_id)
+        self.store.limits.mark("raffle", user_id)
+        return {"me": self.own(user_id), "endsAt": self.round["ends_at"], **self.envelope()}
+
+    def flush_entries(self):
+        # Called inside a single transaction by periodic checkpoint or final draw.
+        if self.dirty:
+            self.store.db.executemany("UPDATE raffle_entries SET updated_at=?,progress=?,sequence=?,claimed=? WHERE round_id=? AND user_id=?",
+                [(self.entries[uid]["updated_at"], self.entries[uid]["progress"], self.entries[uid]["sequence"], self.entries[uid]["claimed"], self.entries[uid]["round_id"], uid) for uid in self.dirty])
+
+    def checkpoint(self):
+        if not self.dirty and not self.clock_dirty:
+            return
+        with self.store.transaction():
+            self.flush_entries()
+            if self.clock_dirty:
+                config = copy.deepcopy(self.config)
+                config["finale"] = dict(self.finale)
+                self.save_config(config)
+        self.dirty.clear()
+        if self.clock_dirty:
+            self.config = config
+            self.store.meta["live"] = copy.deepcopy(config)
+        self.clock_dirty = False
+        self.last_flush = now_ms()
+
+    @staticmethod
+    def weight(progress, bands):
+        value = bands[0]["weight"]
+        for band in bands:
+            if progress >= band["minProgress"]:
+                value = band["weight"]
+        return value
+
+    def finish_in_transaction(self, actor):
+        if not self.round or self.round["status"] != "running":
+            raise DomainError(409, "raffle_closed", "没有正在进行的抽奖。")
+        prize = json.loads(self.round["prize"])
+        selected = json.loads(self.round["selected_ids"])
+        available = list(self.entries.values())
+        selected_rows = [self.entries[uid] for uid in selected if uid in self.entries]
+        selected_ids = {row["user_id"] for row in selected_rows}
+        # Exponential weighted sampling: independent cryptographic randomness, without replacement.
+        ranks = []
+        for row in available:
+            if row["user_id"] not in selected_ids:
+                uniform = (secrets.randbits(53) + 1) / (2 ** 53 + 1)
+                priority = -math.log(uniform) / self.weight(row["progress"], prize["weights"])
+                ranks.append((priority, row))
+        ranks.sort(key=lambda item: item[0])
+        chosen = (selected_rows + [item[1] for item in ranks])[:prize["winnerCount"]]
+        names = self.names()
+        winners = [{"id": row["user_id"], "username": names.get(row["user_id"], "现场的观众"),
+                    "progress": row["progress"], "rank": index + 1} for index, row in enumerate(chosen)]
+        self.flush_entries()
+        stamp = now_ms()
+        self.store.db.execute("UPDATE raffle_rounds SET status='finished',winners=?,finished_at=? WHERE id=?", (compact(winners), stamp, self.round["id"]))
+        self.store.db.execute("INSERT INTO audit(action,admin_session,detail,created_at) VALUES ('raffle_draw',?,?,?)",
+            (actor, compact({"roundId": self.round["id"], "prizeId": prize["id"], "participants": len(available), "selectedUserIds": selected, "winners": winners}), stamp))
+
+    def tick(self):
+        """Returns True exactly when the server deadline has finalized a round."""
+        if self.round and self.round["status"] == "running" and now_ms() >= self.round["ends_at"]:
+            with self.store.transaction():
+                self.finish_in_transaction("server-deadline")
+                self.store._set_meta("revision", self.store.meta["revision"] + 1)
+            self.dirty.clear()
+            self.store.reload()
+            return True
+        if now_ms() - self.last_flush >= 3000:
+            self.checkpoint()
+        return False
+
+    def paused_finale(self):
+        finale = self.finale_view()
+        if finale["playing"]:
+            finale["position"] += max(0, (now_ms() - finale["startedAt"]) / 1000)
+        finale.update(playing=False, requestedPlaying=False, startedAt=now_ms(), revision=finale["revision"] + 1, clockSource="server", screenSeenAt=0)
+        return finale
+
+    def action(self, action, payload, effects):
+        """Validate and write in the caller's admin transaction; reload only after commit."""
+        config = copy.deepcopy(self.config)
+        if action == "live_mode":
+            mode = payload.get("mode")
+            if not isinstance(mode, str) or mode not in MODES:
+                raise DomainError(422, "invalid_input", "现场模式不正确。")
+            if self.round and self.round["status"] == "running" and mode != "raffle":
+                raise DomainError(409, "raffle_running", "请先结束本轮抽奖再切换模式。")
+            if mode == "raffle" and not self.round:
+                raise DomainError(409, "raffle_required", "请先选择奖种并开始抽奖。")
+            if mode == "mentor_result":
+                row = self.store._require_contestant(payload.get("contestantId"))
+                if row["role"] != "mentor" or not row["published"] or row["voting"] != "locked":
+                    raise DomainError(409, "mentor_result_unavailable", "请先锁定导师投票并公布鸡蛋数。")
+                config["resultContestantId"] = row["id"]
+            if mode != "finale":
+                config["finale"] = self.paused_finale()
+            config["mode"] = mode
+        elif action == "live_settings":
+            thresholds = payload.get("eggThresholds")
+            if not isinstance(thresholds, list) or not 1 <= len(thresholds) <= 8:
+                raise DomainError(422, "invalid_input", "请设置 1 至 8 个鸡蛋数量梯度。")
+            for value in thresholds:
+                self.store.require_int(value, 1, 1000000, "鸡蛋数量梯度")
+            if thresholds != sorted(set(thresholds)):
+                raise DomainError(422, "invalid_input", "鸡蛋数量梯度必须严格递增。")
+            config["eggThresholds"] = thresholds
+        elif action == "raffle_prize":
+            value = payload.get("prize")
+            if not isinstance(value, dict) or set(value) - {"id", "name", "description", "duration", "winnerCount", "weights"}:
+                raise DomainError(422, "invalid_input", "奖种信息格式不正确。")
+            identifier = value.get("id")
+            if identifier is not None and (not isinstance(identifier, str) or not identifier):
+                raise DomainError(422, "invalid_input", "奖种编号格式不正确。")
+            if identifier and not any(p["id"] == identifier for p in config["prizes"]):
+                raise DomainError(404, "prize_not_found", "这个奖种不存在。")
+            if identifier and self.round and self.round["status"] == "running" and identifier == self.round["prize_id"]:
+                raise DomainError(409, "prize_in_use", "正在进行的奖种不可修改。")
+            if not identifier and len(config["prizes"]) >= 100:
+                raise DomainError(422, "prize_limit", "最多可设置 100 个奖种。")
+            bands = value.get("weights", [{"minProgress": 0, "weight": 1}, {"minProgress": 40, "weight": 3}, {"minProgress": 80, "weight": 8}])
+            if not isinstance(bands, list) or not 1 <= len(bands) <= 12:
+                raise DomainError(422, "invalid_input", "请设置 1 至 12 个概率梯度。")
+            previous_min, previous_weight = -1, 0
+            for band in bands:
+                if not isinstance(band, dict) or set(band) != {"minProgress", "weight"}:
+                    raise DomainError(422, "invalid_input", "概率梯度格式不正确。")
+                threshold = self.store.require_int(band["minProgress"], 0, 100000, "进度阈值")
+                weight = number(band["weight"], 0.01, 10000, "抽奖权重")
+                if threshold <= previous_min or weight < previous_weight:
+                    raise DomainError(422, "invalid_input", "进度阈值须递增，权重不能随进度降低。")
+                previous_min, previous_weight = threshold, weight
+            if bands[0]["minProgress"] != 0:
+                raise DomainError(422, "invalid_input", "第一档进度必须为 0。")
+            prize = {"id": identifier or "p_" + secrets.token_urlsafe(8), "name": self.store.clean_text(value.get("name"), 60, "奖种名称"),
+                     "description": self.store.clean_text(value.get("description", ""), 200, "奖品说明", allow_empty=True),
+                     "duration": self.store.require_int(value.get("duration", 30), 10, 600, "游玩时长"),
+                     "winnerCount": self.store.require_int(value.get("winnerCount", 1), 1, 50, "获奖人数"), "weights": bands}
+            config["prizes"] = [prize if p["id"] == identifier else p for p in config["prizes"]] if identifier else config["prizes"] + [prize]
+            effects["prizeId"] = prize["id"]
+        elif action == "raffle_delete_prize":
+            identifier = payload.get("prizeId")
+            if not isinstance(identifier, str) or not any(p["id"] == identifier for p in config["prizes"]):
+                raise DomainError(404, "prize_not_found", "这个奖种不存在。")
+            if self.round and self.round["status"] == "running" and self.round["prize_id"] == identifier:
+                raise DomainError(409, "prize_in_use", "正在进行的奖种不可删除。")
+            config["prizes"] = [p for p in config["prizes"] if p["id"] != identifier]
+        elif action == "raffle_start":
+            if self.round and self.round["status"] == "running":
+                raise DomainError(409, "raffle_running", "请先结束当前轮次。")
+            prize = next((p for p in config["prizes"] if p["id"] == payload.get("prizeId")), None)
+            if not prize:
+                raise DomainError(404, "prize_not_found", "请先创建奖种。")
+            stamp, identifier = now_ms(), "r_" + secrets.token_urlsafe(10)
+            self.store.db.execute("INSERT INTO raffle_rounds(id,prize_id,prize,started_at,ends_at,status) VALUES (?,?,?,?,?,'running')",
+                (identifier, prize["id"], compact(prize), stamp, stamp + prize["duration"] * 1000))
+            config.update(mode="raffle", roundId=identifier)
+            config["finale"] = self.paused_finale()
+            effects["roundId"] = identifier
+        elif action == "raffle_select":
+            if not self.round or self.round["status"] != "running" or now_ms() >= self.round["ends_at"]:
+                raise DomainError(409, "raffle_closed", "只能在抽奖过程中选择获奖者。")
+            identifiers = payload.get("userIds")
+            maximum = json.loads(self.round["prize"])["winnerCount"]
+            if not isinstance(identifiers, list) or any(not isinstance(uid, str) for uid in identifiers) or len(identifiers) > maximum or len(set(identifiers)) != len(identifiers):
+                raise DomainError(422, "invalid_input", "指定获奖者不能重复或超过本轮获奖人数。")
+            existing_selected = set(json.loads(self.round["selected_ids"]))
+            for uid in identifiers:
+                if uid not in self.entries or (uid not in existing_selected and now_ms() - self.entries[uid]["updated_at"] > ACTIVE_MS):
+                    raise DomainError(409, "raffle_inactive", "新增指定获奖者须为本轮活跃观众，请刷新名单。")
+            self.store.db.execute("UPDATE raffle_rounds SET selected_ids=? WHERE id=?", (compact(identifiers), self.round["id"]))
+        elif action == "raffle_finish":
+            self.finish_in_transaction(effects["adminSession"])
+        elif action == "finale_settings":
+            values = payload.get("settings")
+            allowed = {"bpm", "rhythm", "hue", "saturation", "density", "speed", "auto", "offsetMs"}
+            if not isinstance(values, dict) or not values or set(values) - allowed:
+                raise DomainError(422, "invalid_input", "片尾曲参数格式不正确。")
+            limits = {"bpm": (40, 240), "hue": (0, 360), "saturation": (0, 100), "density": (10, 180), "speed": (0.1, 4), "offsetMs": (-60000, 60000)}
+            for key, value in values.items():
+                if key in limits:
+                    number(value, *limits[key], key)
+                elif key == "auto" and type(value) is not bool:
+                    raise DomainError(422, "invalid_input", "自动模式需为布尔值。")
+                elif key == "rhythm" and (not isinstance(value, str) or value not in {"straight", "half", "double", "swing"}):
+                    raise DomainError(422, "invalid_input", "节奏型不正确。")
+            finale = self.finale_view()
+            if finale["playing"]:
+                finale["position"] += max(0, (now_ms() - finale["startedAt"]) / 1000)
+            finale.update(values)
+            finale.update(startedAt=now_ms(), revision=finale["revision"] + 1)
+            config["finale"] = finale
+        elif action == "finale_transport":
+            if config["mode"] != "finale":
+                raise DomainError(409, "finale_inactive", "请先切换到片尾曲模式。")
+            command = payload.get("command")
+            if not isinstance(command, str) or command not in {"play", "pause", "seek", "reset"}:
+                raise DomainError(422, "invalid_input", "播放操作不正确。")
+            finale = self.finale_view()
+            if finale["playing"]:
+                finale["position"] += max(0, (now_ms() - finale["startedAt"]) / 1000)
+            if "position" in payload:
+                finale["position"] = number(payload["position"], 0, 14400, "播放位置")
+            elif command == "seek":
+                raise DomainError(422, "invalid_input", "请提供跳转位置。")
+            if command in {"play", "pause", "reset"}:
+                finale["playing"] = finale["requestedPlaying"] = command == "play"
+            if command == "reset":
+                finale["position"] = 0
+            finale.update(startedAt=now_ms(), revision=finale["revision"] + 1, clockSource="server", screenSeenAt=0)
+            config["finale"] = finale
+        elif action == "nickname_review":
+            uid = payload.get("userId")
+            decision = payload.get("decision")
+            if not isinstance(uid, str) or not self.store.db.execute("SELECT id FROM users WHERE id=?", (uid,)).fetchone():
+                raise DomainError(404, "user_not_found", "这位观众不存在。")
+            if not isinstance(decision, str) or decision not in {"approve", "reject"}:
+                raise DomainError(422, "invalid_input", "昵称审核操作不正确。")
+            reason = self.store.clean_text(payload.get("reason", "请使用友善、适合公开展示的昵称。") if decision == "reject" else "", 160, "退回原因", allow_empty=decision == "approve")
+            current = self.store.db.execute("SELECT username FROM users WHERE id=?", (uid,)).fetchone()[0]
+            if decision == "approve" and not valid_nickname(current):
+                raise DomainError(422, "invalid_input", "请让观众先设置“xxx的xxx”格式昵称。")
+            self.store.db.execute("UPDATE users SET nickname_status=?,nickname_reason=?,version=version+1 WHERE id=?", ("rejected" if decision == "reject" else "active", reason, uid))
+            effects["profileUserId"] = uid
+        self.save_config(config)
+
+    def claim_clock(self, source_id, admin_session, *, takeover=False, release=False):
+        stamp = now_ms()
+        if release:
+            if takeover:
+                raise DomainError(422, "invalid_input", "不能同时接管和释放同步时钟。")
+            if self.clock_source_id and self.clock_source_id != source_id:
+                raise DomainError(409, "clock_in_use", "只有当前同步大屏可以释放时钟。")
+            if self.clock_source_id:
+                finale = self.finale_view()
+                if finale["playing"]:
+                    finale["position"] += max(0, (stamp - finale["startedAt"]) / 1000)
+                finale.update(startedAt=stamp, playing=finale["requestedPlaying"], clockSource="server", screenSeenAt=0, clockStale=False)
+                self.finale = finale
+                self.clock_source_id, self.clock_lease_at = "", 0
+                self.clock_dirty = True
+                with self.store.transaction():
+                    self.store.db.execute("INSERT INTO audit(action,admin_session,detail,created_at) VALUES ('finale_clock_release',?,?,?)",
+                        (admin_session, compact({"sourceId": source_id}), stamp))
+            return {"ok": True, "released": True, "finale": self.finale_view(), **self.envelope()}
+        occupied = self.clock_source_id and self.clock_source_id != source_id and stamp - self.clock_lease_at <= 10000
+        if occupied and not takeover:
+            raise DomainError(409, "clock_in_use", "另一台大屏正在同步播放。如需切换，请明确选择接管同步时钟。", retryAfterMs=10000)
+        changed = self.clock_source_id != source_id
+        self.clock_source_id, self.clock_lease_at = source_id, stamp
+        if changed:
+            with self.store.transaction():
+                self.store.db.execute("INSERT INTO audit(action,admin_session,detail,created_at) VALUES ('finale_clock_claim',?,?,?)",
+                    (admin_session, compact({"sourceId": source_id, "takeover": bool(takeover and occupied)}), stamp))
+        return {"ok": True, "leaseMs": 10000, **self.envelope()}
+
+    def report_clock(self, payload, admin_session):
+        if self.config["mode"] != "finale" or payload["revision"] != self.finale["revision"]:
+            raise DomainError(409, "stale_finale", "播放指令已更新，请同步后重试。")
+        self.store.limits.check("screen-clock", payload["sourceId"], 700)
+        self.claim_clock(payload["sourceId"], admin_session)
+        stamp = now_ms()
+        self.finale.update(position=payload["position"], startedAt=stamp,
+                           playing=payload["playing"] and self.finale["requestedPlaying"] and not payload.get("ended", False),
+                           clockSource="screen", screenSeenAt=stamp)
+        if payload.get("ended", False):
+            self.finale["requestedPlaying"] = False
+        self.clock_dirty = True
+        self.store.limits.mark("screen-clock", payload["sourceId"])
+        return {"ok": True, "finale": self.finale_view(), **self.envelope()}
+
+
+def save_poster(directory: Path, content: bytes) -> dict[str, Any]:
+    """Decode into bounded pixels and re-encode, stripping metadata and active content."""
+    if not content or len(content) > POSTER_LIMIT:
+        raise DomainError(413, "poster_too_large", "海报请控制在 3 MB 以内。")
+    try:
+        with Image.open(io.BytesIO(content)) as source:
+            if source.format not in {"JPEG", "PNG", "WEBP"} or source.width * source.height > 24000000:
+                raise DomainError(422, "invalid_poster", "请使用不超过 2400 万像素的 JPG、PNG 或 WebP 图片。")
+            source.load()
+            picture = ImageOps.exif_transpose(source).convert("RGB")
+            picture.thumbnail((1200, 1600), Image.Resampling.LANCZOS)
+            output = io.BytesIO()
+            picture.save(output, format="WEBP", quality=84, method=4)
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+        raise DomainError(422, "invalid_poster", "无法读取这张海报，请使用 JPG、PNG 或 WebP。") from None
+    encoded = output.getvalue()
+    name = hashlib.sha256(encoded).hexdigest() + ".webp"
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / name
+    if not target.exists():
+        temp = directory / ("." + secrets.token_hex(8) + ".tmp")
+        try:
+            temp.write_bytes(encoded)
+            temp.replace(target)
+        finally:
+            temp.unlink(missing_ok=True)
+    return {"url": "/media/posters/" + name, "width": picture.width, "height": picture.height}
+
+
+def audience(store, *, offset=0, limit=100, query="", active=False):
+    where, arguments = [], []
+    if query:
+        where.append("(u.username LIKE ? ESCAPE '\\' OR u.id LIKE ? ESCAPE '\\')")
+        literal = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        arguments.extend(["%" + literal + "%"] * 2)
+    if active:
+        where.append("COALESCE(e.last_seen_at,u.last_seen_at)>=?")
+        arguments.append(now_ms() - 60000)
+    clause = " WHERE " + " AND ".join(where) if where else ""
+    base = " FROM users u LEFT JOIN event_members e ON e.user_id=u.id"
+    total = store.db.execute("SELECT COUNT(*)" + base + clause, arguments).fetchone()[0]
+    rows = store.db.execute("SELECT u.id,u.username,u.nickname_status,u.nickname_reason,COALESCE(e.last_seen_at,u.last_seen_at) seen" + base + clause + " ORDER BY seen DESC,u.id LIMIT ? OFFSET ?", arguments + [limit, offset]).fetchall()
+    stamp = now_ms()
+    return {"users": [{"id": r["id"], "username": r["username"], "nicknameStatus": r["nickname_status"], "nicknameReason": r["nickname_reason"], "lastSeenAt": r["seen"], "active": stamp - r["seen"] <= 60000} for r in rows], "total": total, "offset": offset, "limit": limit, "serverTime": stamp}

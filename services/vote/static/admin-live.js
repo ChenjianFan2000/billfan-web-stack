@@ -1,0 +1,312 @@
+import {$,$$,node,button,toast,dateText,errorMessage,openModal,closeModal} from './ui.js?v=5';
+
+const MODE_NAMES={vote:'投票 / 导师砸蛋',standby:'全场待机',mentor_result:'导师鸡蛋揭晓',raffle:'小旦口游泳抽奖',finale:'片尾曲星空'};
+const NICK_NAMES={active:'可展示',approved:'已通过',pending:'待审核',rejected:'已退回',unset:'未设置',legacy:'需更新格式'};
+const finite=(value,min,max)=>Math.min(max,Math.max(min,Number(value)||0));
+const timeLabel=seconds=>{const s=Math.max(0,Math.floor(seconds||0));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');};
+
+export function initAdminLive(client,{act,confirm}){
+  let busy=false,showSlug='',prizeSignature='',mentorSignature='',lastSettings='',roundId='';
+  let players=[],playerSignature='',rosterLoading=false,rosterRequest=0,rosterAt=0;
+  let selectedIds=new Set(),selectionDirty=false,remoteSelectionSignature='';
+  let audienceOffset=0,audienceTotal=0,audienceLoading=false,audienceRequest=0,audienceLoadedFor='';
+  let tick=0,lastRosterPoll=0;
+  const live=()=>client.state?.live||{};
+  const raffle=()=>live().raffle;
+  const finale=()=>live().finale||{};
+  const prizes=()=>live().prizes||[];
+  const chosenPrize=()=>prizes().find(p=>p.id===$('#raffle-prize-select').value);
+  const hasLive=()=>Boolean(client.state?.live);
+  const canAct=()=>client.live&&!busy&&hasLive();
+  const activePanel=()=>!$('#panel-live').hidden;
+
+  function setBusy(value){busy=value;availability();}
+  function availability(){
+    const ready=canAct(),round=raffle(),running=round?.status==='running';
+    $$('[data-scene], [data-scene-tab]').forEach(b=>b.disabled=!ready);
+    ['#raffle-start','#edit-raffle-prize','#delete-raffle-prize'].forEach(sel=>$(sel).disabled=!ready||!chosenPrize()||(running&&(sel==='#raffle-start'||chosenPrize()?.id===round.prizeId)));
+    $('#raffle-finish').disabled=!ready||!running;
+    $('#save-raffle-selected').disabled=!ready||!running||!selectionDirty;
+    $('#clear-raffle-selected').disabled=!ready||!running;
+    $('#finale-play').disabled=!ready||live().mode!=='finale'||Boolean(finale().requestedPlaying??finale().playing);
+    $('#finale-pause').disabled=!ready||live().mode!=='finale'||!(finale().requestedPlaying??finale().playing);
+    $('#finale-reset').disabled=!ready||live().mode!=='finale';
+    $('#finale-prepare').disabled=!ready;
+    $('#mentor-result-form button').disabled=!ready||!$('#mentor-result-select').value;
+    $('#audience-previous').disabled=audienceLoading||audienceOffset===0;
+    $('#audience-next').disabled=audienceLoading||audienceOffset+50>=audienceTotal;
+    $('#refresh-audience').disabled=audienceLoading||!client.live;
+    $$('[data-review]', $('#audience-list')).forEach(b=>b.disabled=!ready);
+  }
+  function render(){
+    if(!client.state)return;
+    const slug=client.showSlug||client.state.show?.slug||'default';
+    if(slug!==showSlug){
+      showSlug=slug;prizeSignature='';mentorSignature='';lastSettings='';roundId='';players=[];
+      playerSignature='';selectedIds.clear();selectionDirty=false;audienceOffset=0;audienceTotal=0;audienceLoadedFor='';
+      ++audienceRequest;++rosterRequest;audienceLoading=false;rosterLoading=false;
+      $('#raffle-prize-form').hidden=true;delete $('#finale-settings-form').dataset.dirty;delete $('#egg-threshold-form').dataset.dirty;
+      $('#audience-list').replaceChildren();$('#audience-count').textContent='切到此页时加载观众名单。';
+    }
+    $('#open-stage-screen').href='/s/'+encodeURIComponent(slug)+'/screen';
+    const mode=live().mode||'vote';
+    $('#live-mode-status').textContent=hasLive()?'当前：'+(MODE_NAMES[mode]||mode)+' · 手机与大屏跟随后台':'当前服务器尚未启用现场互动，请更新后端后重试。';
+    $$('[data-scene]').forEach(b=>{b.classList.toggle('is-current',b.dataset.scene===mode);b.setAttribute('aria-pressed',String(b.dataset.scene===mode));});
+    $('[data-scene-tab="raffle"]').classList.toggle('is-current',mode==='raffle');
+    renderMentors();renderPrizes();renderRound();renderFinale();availability();
+    if(!$('#panel-audience').hidden&&audienceLoadedFor!==showSlug&&!audienceLoading&&hasLive())loadAudience();
+  }
+  function renderMentors(){
+    const mentors=(client.state?.contestants||[]).filter(c=>c.role==='mentor');
+    const signature=JSON.stringify(mentors.map(c=>[c.id,c.name,c.published,c.voting]));
+    if(signature!==mentorSignature){
+      mentorSignature=signature;const select=$('#mentor-result-select'),previous=select.value;
+      select.replaceChildren(new Option('请选择导师',''));
+      mentors.forEach(c=>select.add(new Option(c.name+(c.published?' · 已公布':' · 尚未公布'),c.id)));
+      if(mentors.some(c=>c.id===previous))select.value=previous;
+      else if(mentors.some(c=>c.id===client.state.currentId))select.value=client.state.currentId;
+    }
+    if(!$('#egg-threshold-form').dataset.dirty)$('#egg-thresholds').value=(live().eggThresholds||[10,30,60]).join(',');
+  }
+  function renderPrizes(){
+    const list=prizes(),signature=JSON.stringify(list);
+    if(signature!==prizeSignature){
+      prizeSignature=signature;const select=$('#raffle-prize-select'),previous=select.value;
+      select.replaceChildren();if(!list.length)select.add(new Option('还没有奖种',''));
+      list.forEach(p=>select.add(new Option(p.name+' · '+p.winnerCount+' 人',p.id)));
+      if(list.some(p=>p.id===previous))select.value=previous;
+      else if(list.some(p=>p.id===raffle()?.prizeId))select.value=raffle().prizeId;
+    }
+    const p=chosenPrize();
+    $('#raffle-prize-summary').textContent=p?p.name+' · '+p.duration+' 秒 · '+p.winnerCount+' 个名额'+(p.description?'\n'+p.description:''):'先设置一个奖种，再开启比赛。';
+  }
+  function renderRound(){
+    const round=raffle(),nextId=round?.roundId||round?.id||'';
+    if(nextId!==roundId){
+      roundId=nextId;players=[];playerSignature='';rosterAt=0;selectedIds=new Set(round?.selectedUserIds||[]);selectionDirty=false;
+      remoteSelectionSignature=JSON.stringify(round?.selectedUserIds||[]);
+      ++rosterRequest;rosterLoading=false;
+      if(roundId&&round?.status==='running'&&hasLive())loadRoster();
+    }
+    const incoming=JSON.stringify(round?.selectedUserIds||[]);
+    if(incoming!==remoteSelectionSignature){
+      if(!selectionDirty)selectedIds=new Set(round?.selectedUserIds||[]);
+      else $('#raffle-selection-hint').textContent='另一位管理员更新了指定名单。当前保留你的勾选；保存会替换服务器名单，请先核对。';
+      remoteSelectionSignature=incoming;
+    }
+    const winners=$('#raffle-winners'),signature=JSON.stringify([nextId,round?.winners]);
+    if(winners.dataset.signature!==signature){
+      winners.dataset.signature=signature;winners.replaceChildren();
+      if(round?.status==='finished'){
+        if(!round.winners?.length)winners.append(node('p','fine-print','本轮没有符合条件的获奖者。'));
+        for(const [index,winner] of (round.winners||[]).entries()){
+          const item=node('div','raffle-winner');item.append(node('span','',String(index+1).padStart(2,'0')+' · '),node('strong','',winner.username||'现场的观众'));winners.append(item);
+        }
+      }
+    }
+    renderPlayers();renderTime();
+  }
+  async function loadRoster(){
+    if(rosterLoading||!roundId||!client.live)return;
+    rosterLoading=true;const request=++rosterRequest,context=showSlug,id=roundId;
+    try{
+      const data=await client.api('/api/admin/raffle/players');
+      if(request===rosterRequest&&showSlug===context&&roundId===id)acceptRoster(data);
+    }catch(error){if(request===rosterRequest)$('#raffle-selection-hint').textContent='名单暂未同步：'+errorMessage(error);}
+    finally{if(request===rosterRequest)rosterLoading=false;}
+  }
+  function acceptRoster(data){
+    if((data?.roundId||data?.id)!==roundId)return;
+    if(data.streamId!==client.state?.streamId||data.revision!==client.state?.revision||data.serverTime<rosterAt)return;
+    rosterAt=data.serverTime;
+    players=Array.isArray(data.activePlayers)?data.activePlayers:[];
+    if(!selectionDirty&&Array.isArray(data.selectedUserIds))selectedIds=new Set(data.selectedUserIds);
+    renderPlayers();availability();
+  }
+  function renderPlayers(force=false){
+    const round=raffle(),running=round?.status==='running',query=$('#raffle-player-search').value.trim().toLocaleLowerCase();
+    const onlyActive=$('#raffle-active-only').checked;
+    $('#raffle-player-count').textContent=players.length+' 人 · 活跃 '+players.filter(p=>p.active).length;
+    $('#raffle-selected-count').textContent='已'+(selectionDirty?'勾选':'指定')+' '+selectedIds.size+' 人';
+    if(!selectionDirty)$('#raffle-selection-hint').textContent=running?'指定名单已与服务器同步。勾选后需点击「保存指定名单」。':'只可在本轮进行中修改指定名单。';
+    const signature=JSON.stringify([players,[...selectedIds],query,onlyActive,running,busy,client.live]);
+    if(!force&&signature===playerSignature)return;playerSignature=signature;
+    const list=$('#raffle-player-list');list.replaceChildren();
+    const farthest=Math.max(1,...players.map(p=>Number(p.progress)||0));
+    const visible=players.filter(p=>(!query||String(p.username||'').toLocaleLowerCase().includes(query))&&(!onlyActive||p.active));
+    if(!visible.length){list.append(node('div','empty-card',roundId?'暂无符合条件的玩家。':'开场后，这里会出现参与者。'));return;}
+    for(const p of visible){
+      const row=node('label','raffle-player'+(selectedIds.has(p.id)?' is-selected':'')+(p.active?'':' is-inactive'));
+      const check=node('input');check.type='checkbox';check.checked=selectedIds.has(p.id);
+      check.disabled=!canAct()||!running||(!p.active&&!check.checked);
+      check.setAttribute('aria-label','指定 '+(p.username||'现场的观众')+' 获奖');
+      check.addEventListener('change',()=>{
+        const limit=round.prize?.winnerCount||prizes().find(item=>item.id===round.prizeId)?.winnerCount||50;
+        if(check.checked&&selectedIds.size>=limit){check.checked=false;toast('指定人数不能超过本轮 '+limit+' 个获奖名额。');return;}
+        if(check.checked)selectedIds.add(p.id);else selectedIds.delete(p.id);
+        selectionDirty=true;$('#raffle-selection-hint').textContent='勾选尚未保存，点击「保存指定名单」后生效。';renderPlayers(true);availability();
+      });
+      const info=node('span');info.append(node('strong','',p.username||'现场的观众'),node('small','',(p.active?'活跃':'暂未活动')+' · '+String(p.id).slice(-8)));
+      const progress=node('div','swim-progress'),bar=node('span');bar.style.width=finite(Number(p.progress)/farthest*100,0,100)+'%';progress.append(bar);info.append(progress);
+      row.append(check,info,node('span','progress-number',String(Math.max(0,Number(p.progress)||0))+' m'));list.append(row);
+    }
+  }
+  function renderFinale(){
+    const f=finale(),settings=[f.auto,f.bpm,f.rhythm,f.hue,f.saturation,f.density,f.speed,f.offsetMs];
+    const signature=JSON.stringify(settings);
+    if(signature!==lastSettings&&!$('#finale-settings-form').dataset.dirty){
+      lastSettings=signature;
+      const values={auto:String(f.auto!==false),bpm:f.bpm||120,rhythm:f.rhythm||'straight',hue:f.hue??220,saturation:f.saturation??70,density:f.density??70,speed:f.speed??1,offset:f.offsetMs??0};
+      Object.entries(values).forEach(([key,value])=>$('#finale-'+key).value=value);renderRanges();
+    }
+    $('#finale-playing-status').textContent=f.clockStale?'大屏时钟暂时中断':f.playing?'正在播放':f.requestedPlaying?'等待大屏播放 / 缓冲':f.position>0?'已暂停':'准备播放';
+    $('#finale-playing-status').className='badge '+(f.playing?'open':'pending');
+    renderTime();
+  }
+  function renderRanges(){
+    ['hue','saturation','density','speed'].forEach(key=>$('#finale-'+key+'-value').textContent=$('#finale-'+key).value+({hue:'°',saturation:'%',speed:'×'}[key]||''));
+    $('#finale-auto-hint').textContent=$('#finale-auto').value==='true'?'自动模式使用附件音频预分析的节奏、能量和段落变化。音画偏移用于对齐本机 MV；手动参数切换到手动模式后生效。':'手动模式按设定 BPM、节奏型和星空参数运行。演出过程中修改后点击「应用到全场」即可同步。';
+  }
+  function renderTime(){
+    const now=client.now(),r=raffle(),p=r?.prize||prizes().find(item=>item.id===r?.prizeId);
+    $('#raffle-round-status').textContent=!r?'尚未开始抽奖':r.status==='running'?(p?.name||'本轮抽奖')+' · 剩余 '+timeLabel(((r.endsAt||now)-now)/1000)+' · 已参与 '+(r.participants??players.length)+' 人':(p?.name||'本轮抽奖')+' · 已结束，'+(r.winners?.length||0)+' 人获奖';
+    const f=finale(),position=Number(f.position||0)+(f.playing?Math.max(0,now-(f.startedAt||now))/1000:0);
+    $('#finale-time').textContent=timeLabel(position);
+  }
+  function reloadAudience(){++audienceRequest;audienceLoading=false;loadAudience();}
+  async function loadAudience(){
+    if(audienceLoading||!client.live||!hasLive())return;
+    audienceLoading=true;availability();const request=++audienceRequest,context=showSlug;
+    $('#audience-count').textContent='正在读取观众名单…';
+    const query=new URLSearchParams({offset:String(audienceOffset),limit:'50',q:$('#audience-search').value.trim()});
+    if($('#audience-active').checked)query.set('active','true');
+    try{
+      const data=await client.api('/api/admin/audience?'+query);
+      if(request!==audienceRequest||showSlug!==context)return;
+      audienceTotal=Number(data.total||0);audienceLoadedFor=context;
+      $('#audience-count').textContent='共 '+audienceTotal+' 位'+($('#audience-active').checked?'活跃':'')+'观众 · 只加载当前页，点击刷新获取最新昵称。';
+      $('#audience-page').textContent='第 '+(Math.floor(audienceOffset/50)+1)+' / '+Math.max(1,Math.ceil(audienceTotal/50))+' 页';
+      const list=$('#audience-list');list.replaceChildren();
+      if(!data.users?.length)list.append(node('div','empty-card','还没有符合条件的观众。'));
+      for(const user of data.users||[]){
+        const row=node('article','audience-card'),info=node('div'),heading=node('h3','',user.username||'尚未设置昵称');
+        heading.append(node('span','badge '+(user.nicknameStatus==='active'?'approved':user.nicknameStatus||'pending'),NICK_NAMES[user.nicknameStatus]||'待审核'));
+        if(user.active)heading.append(node('span','badge online','活跃'));
+        info.append(heading,node('p','',String(user.id).slice(-8)+(user.lastSeenAt?' · 最近活动 '+dateText(user.lastSeenAt):'')));
+        if(user.nicknameReason)info.append(node('p','',user.nicknameReason));
+        const actions=node('div','audience-actions');
+        if(user.username&&!['active','approved','legacy','unset'].includes(user.nicknameStatus)){
+          const approve=button('通过','button compact',async()=>{if(await act('nickname_review',{userId:user.id,decision:'approve'},'昵称已通过'))reloadAudience();});approve.dataset.review='approve';actions.append(approve);
+        }
+        if(user.username&&user.nicknameStatus!=='rejected'){
+          const reject=button('退回昵称','button compact danger',()=>{
+            $('#nickname-review-user').value=user.id;$('#nickname-review-target').textContent=user.username+' · '+String(user.id).slice(-8);
+            $('#nickname-review-reason').value='';openModal($('#nickname-review-dialog'));
+          });reject.dataset.review='reject';actions.append(reject);
+        }
+        row.append(info,actions);list.append(row);
+      }
+    }catch(error){if(request===audienceRequest)$('#audience-count').textContent='读取失败：'+errorMessage(error);}
+    finally{if(request===audienceRequest){audienceLoading=false;availability();}}
+  }
+  function editPrize(prize=null){
+    $('#raffle-editor-title').textContent=prize?'编辑奖种':'创建新奖种';
+    $('#raffle-prize-id').value=prize?.id||'';$('#raffle-prize-name').value=prize?.name||'';
+    $('#raffle-prize-description').value=prize?.description||'';$('#raffle-duration').value=prize?.duration||45;
+    $('#raffle-winner-count').value=prize?.winnerCount||3;
+    $('#raffle-weights').value=(prize?.weights||[{minProgress:0,weight:1},{minProgress:40,weight:3},{minProgress:80,weight:8}]).map(w=>w.minProgress+':'+w.weight).join('\n');
+    $('#raffle-prize-error').hidden=true;$('#raffle-prize-form').hidden=false;$('#raffle-prize-name').focus();
+  }
+  async function goMode(mode){
+    if(!canAct())return;
+    const perform=()=>act('live_mode',{mode},'全场已切换：'+MODE_NAMES[mode]);
+    if(raffle()?.status==='running'&&mode!=='raffle'){toast('请先结束本轮抽奖，再切换全场画面。');$('[data-tab="live"]').click();}
+    else await perform();
+  }
+  $$('[data-scene]').forEach(b=>b.addEventListener('click',()=>goMode(b.dataset.scene)));
+  $('[data-scene-tab="raffle"]').addEventListener('click',()=>{$('[data-tab="live"]').click();$('#raffle-control-panel').scrollIntoView?.({behavior:'smooth',block:'start'});});
+  $('#mentor-result-select').addEventListener('change',availability);
+  $('#mentor-result-form').addEventListener('submit',event=>{
+    event.preventDefault();const c=(client.state?.contestants||[]).find(item=>item.id===$('#mentor-result-select').value&&item.role==='mentor');if(!c)return;
+    confirm('公布 '+c.name+' 的鸡蛋数？','这会锁定导师投票、公布获得的鸡蛋数，并将全场切换到谢幕画面。',async()=>{
+      if(c.voting==='open'&&!await act('lock',{contestantId:c.id},'导师投票已锁定'))return;
+      if(!c.published&&!await act('publish',{contestantIds:[c.id],visible:true},'导师鸡蛋数已公布'))return;
+      await act('live_mode',{mode:'mentor_result',contestantId:c.id},'导师谢幕已在大屏展示');
+    });
+  });
+  $('#egg-thresholds').addEventListener('input',()=>$('#egg-threshold-form').dataset.dirty='true');
+  $('#egg-threshold-form').addEventListener('submit',async event=>{
+    event.preventDefault();const values=$('#egg-thresholds').value.split(/[,，\s]+/).filter(Boolean).map(Number);
+    if(values.length<1||values.length>8||values.some((v,i)=>!Number.isSafeInteger(v)||v<1||v>1000000||(i&&v<=values[i-1]))){toast('请填写 1–8 个递增的正整数，用逗号分隔。');return;}
+    if(await act('live_settings',{eggThresholds:values},'鸡蛋画面梯度已更新')){delete $('#egg-threshold-form').dataset.dirty;renderMentors();}
+  });
+  $('#raffle-prize-select').addEventListener('change',()=>{renderPrizes();availability();});
+  $('#new-raffle-prize').addEventListener('click',()=>editPrize());
+  $('#edit-raffle-prize').addEventListener('click',()=>{if(chosenPrize())editPrize(chosenPrize());});
+  $('#cancel-raffle-prize').addEventListener('click',()=>$('#raffle-prize-form').hidden=true);
+  $('#raffle-prize-form').addEventListener('submit',async event=>{
+    event.preventDefault();const error=$('#raffle-prize-error');error.hidden=true;
+    const duration=Number($('#raffle-duration').value),winnerCount=Number($('#raffle-winner-count').value);
+    const rows=$('#raffle-weights').value.trim().split(/\n/).map(line=>line.trim()).filter(Boolean);
+    const weights=rows.map(line=>{const values=line.split(/[:：,，\s]+/);return {minProgress:Number(values[0]),weight:Number(values[1]),valid:values.length===2};});
+    const valid=weights.length>=1&&weights.length<=12&&weights[0].minProgress===0&&weights.every((w,i)=>w.valid&&Number.isInteger(w.minProgress)&&w.minProgress>=0&&w.minProgress<=100000&&Number.isFinite(w.weight)&&w.weight>=0.01&&w.weight<=10000&&(!i||(w.minProgress>weights[i-1].minProgress&&w.weight>=weights[i-1].weight)));
+    if(!valid){error.textContent='梯度首档须为 0，进度起点为递增整数且不超过 100000；权重范围为 0.01–10000，越靠前不能降低权重。每行写「进度:权重」，最多 12 档。';error.hidden=false;return;}
+    if(!Number.isInteger(duration)||duration<10||duration>600||!Number.isInteger(winnerCount)||winnerCount<1||winnerCount>50){error.textContent='游玩时长为 10–600 秒整数，获奖人数为 1–50 人。';error.hidden=false;return;}
+    const prize={name:$('#raffle-prize-name').value.trim(),description:$('#raffle-prize-description').value.trim(),duration,winnerCount,weights:weights.map(({minProgress,weight})=>({minProgress,weight}))};
+    const id=$('#raffle-prize-id').value;if(id)prize.id=id;
+    const known=new Set(prizes().map(p=>p.id));
+    if(await act('raffle_prize',{prize},'奖种已保存')){
+      $('#raffle-prize-form').hidden=true;
+      const saved=id||prizes().find(p=>!known.has(p.id))?.id;if(saved)$('#raffle-prize-select').value=saved;
+      renderPrizes();availability();
+    }
+  });
+  $('#delete-raffle-prize').addEventListener('click',()=>{const p=chosenPrize();if(p)confirm('删除 '+p.name+'？','已结束的抽奖记录仍保留，删除后不能再为此奖种开新一轮。',()=>act('raffle_delete_prize',{prizeId:p.id},'奖种已删除'));});
+  $('#raffle-start').addEventListener('click',()=>{const p=chosenPrize();if(p)confirm('开始「'+p.name+'」？','手机和大屏将切换到游泳抽奖。时长 '+p.duration+' 秒，抽取 '+p.winnerCount+' 位获奖者；点击确认后立即计时。',()=>act('raffle_start',{prizeId:p.id},'本轮抽奖已开始'));});
+  $('#raffle-finish').addEventListener('click',()=>confirm('立即结束并开奖？','以当前服务器已收到的进度开奖。已保存的指定名单优先，其他名额按概率梯度抽取；开奖后无法修改本轮结果。',()=>act('raffle_finish',{},'本轮已结束，获奖结果已同步到全场')));
+  $('#raffle-player-search').addEventListener('input',()=>renderPlayers());
+  $('#raffle-active-only').addEventListener('change',()=>renderPlayers());
+  $('#clear-raffle-selected').addEventListener('click',()=>{selectedIds.clear();selectionDirty=true;renderPlayers();availability();});
+  $('#save-raffle-selected').addEventListener('click',async()=>{
+    if(await act('raffle_select',{userIds:[...selectedIds]},'指定获奖名单已保存，开奖时生效')){selectionDirty=false;renderRound();availability();}
+  });
+  $('#finale-prepare').addEventListener('click',()=>goMode('finale'));
+  $('#finale-play').addEventListener('click',()=>act('finale_transport',{command:'play'},'片尾曲已开始，手机和大屏同步播放'));
+  $('#finale-pause').addEventListener('click',()=>act('finale_transport',{command:'pause'},'片尾曲已暂停'));
+  $('#finale-reset').addEventListener('click',()=>confirm('让片尾曲回到开头？','播放将暂停，手机星空和大屏 MV 都会回到起点。',()=>act('finale_transport',{command:'reset'},'片尾曲已回到开头')));
+  $('#finale-seek-form').addEventListener('submit',async event=>{event.preventDefault();const position=Number($('#finale-seek').value);if(Number.isFinite(position)&&position>=0&&position<=3600)await act('finale_transport',{command:'seek',position},'播放位置已同步');});
+  $('#finale-settings-form').addEventListener('input',()=>{$('#finale-settings-form').dataset.dirty='true';renderRanges();});
+  $('#finale-settings-form').addEventListener('change',()=>{$('#finale-settings-form').dataset.dirty='true';renderRanges();});
+  $('#finale-settings-form').addEventListener('submit',async event=>{
+    event.preventDefault();const settings={auto:$('#finale-auto').value==='true',bpm:Number($('#finale-bpm').value),rhythm:$('#finale-rhythm').value,hue:Number($('#finale-hue').value),saturation:Number($('#finale-saturation').value),density:Number($('#finale-density').value),speed:Number($('#finale-speed').value),offsetMs:Number($('#finale-offset').value)};
+    if(await act('finale_settings',{settings},'星空参数已同步到全场')){delete $('#finale-settings-form').dataset.dirty;lastSettings='';renderFinale();}
+  });
+  $('#refresh-audience').addEventListener('click',loadAudience);
+  $('#audience-search-form').addEventListener('submit',event=>{event.preventDefault();audienceOffset=0;loadAudience();});
+  $('#audience-active').addEventListener('change',()=>{audienceOffset=0;loadAudience();});
+  $('#audience-previous').addEventListener('click',()=>{audienceOffset=Math.max(0,audienceOffset-50);loadAudience();});
+  $('#audience-next').addEventListener('click',()=>{audienceOffset+=50;loadAudience();});
+  $('#nickname-review-form').addEventListener('submit',async event=>{
+    event.preventDefault();const reason=$('#nickname-review-reason').value.trim();if(!reason){toast('请填写退回原因。');return;}
+    if(await act('nickname_review',{userId:$('#nickname-review-user').value,decision:'reject',reason},'昵称已退回，观众会收到重新设置提示')){closeModal();reloadAudience();}
+  });
+  $$('[data-tab]').forEach(b=>b.addEventListener('click',()=>{
+    if(b.dataset.tab==='audience'&&hasLive())loadAudience();
+    if(b.dataset.tab==='live'&&raffle()?.status==='running')loadRoster();
+  }));
+  client.addEventListener('raffle_admin',event=>acceptRoster(event.detail));
+  client.addEventListener('connection',()=>{availability();if(client.live&&hasLive()&&activePanel()&&raffle()?.status==='running')loadRoster();});
+  function startTicker(){
+    if(tick)return;
+    tick=setInterval(()=>{
+      if(document.hidden||client.stopped)return;
+      if(activePanel())renderTime();
+      // SSE is authoritative. Only polling fallback fetches the complete admin roster.
+      if(client.connection==='polling'&&activePanel()&&raffle()?.status==='running'&&Date.now()-lastRosterPoll>=5000){lastRosterPoll=Date.now();loadRoster();}
+    },1000);
+  }
+  startTicker();
+  window.addEventListener('pagehide',()=>{clearInterval(tick);tick=0;});
+  window.addEventListener('pageshow',startTicker);
+  return {render,setBusy};
+}

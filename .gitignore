@@ -8,6 +8,9 @@
 /.codex/
 /.pytest_cache/
 /.vote-test-venv/
+/.venv-vote/
+/test-results/
+/pytest-of-agent/
 /backups/
 /releases/
 /runtimes/

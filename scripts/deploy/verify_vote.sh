@@ -20,6 +20,8 @@ systemctl is-enabled --quiet dankou-vote
 [[ -f "$ROOT/services/vote/static/index.html" ]]
 [[ -f "$ROOT/services/vote/static/admin.html" ]]
 [[ -f "$ROOT/services/vote/static/players.html" ]]
+[[ -f "$ROOT/services/vote/static/screen.html" ]]
+[[ -s "$ROOT/services/vote/static/assets/finale-cues.json" ]]
 [[ -s /etc/letsencrypt/live/vote.billfan.cn/fullchain.pem ]]
 [[ -s /etc/letsencrypt/live/vote.billfan.cn/privkey.pem ]]
 [[ -s /etc/dankou-vote/vote.env ]]
@@ -41,10 +43,12 @@ log 'Checking backend health.'
 check_health --max-time 5 http://127.0.0.1:8020/api/health
 log 'Checking HTTPS on this machine (DNS-independent).'
 check_health --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/health"
-for route in / /players /admin; do
+for route in / /players /admin /screen /s/default/screen /assets/finale-cues.json /api/clock; do
     curl --fail --silent --show-error --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN$route" >/dev/null
     log "OK $route"
 done
+screen_headers="$(curl --fail --silent --show-error --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" --dump-header - --output /dev/null "https://$DOMAIN/screen")"
+printf '%s' "$screen_headers" | python3 -c 'import sys; s=sys.stdin.read().lower(); sys.exit(0 if "media-src" in s and "blob:" in s and "gyroscope=(self)" in s and "accelerometer=(self)" in s else 1)'
 log 'Checking API image requests are proxied and require administrator authentication.'
 qr_status="$(curl --silent --show-error --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" --output /dev/null --write-out '%{http_code}' "https://$DOMAIN/api/admin/shows/default/qr.png")"
 [[ "$qr_status" == 401 ]] || { log "Expected protected QR API to return 401, got $qr_status"; exit 1; }

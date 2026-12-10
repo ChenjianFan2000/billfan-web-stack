@@ -84,6 +84,7 @@ export class VoteClient extends EventTarget {
     this.stopped = false; this.generation = 0; this.pending = new Set();
     this.nextVoteAt = 0; this.nextMessageAt = 0;
     this.serverOffset = 0;
+    this.clockSamples = []; this.clockMeasuredAt = 0;
     this.identityEpoch = 0;
     this.deletedMessages = new Set();
     this.identityChannel = null;
@@ -109,6 +110,15 @@ export class VoteClient extends EventTarget {
   }
   emit(type, detail) { this.dispatchEvent(new CustomEvent(type, {detail})); }
   now() { return Date.now() + this.serverOffset; }
+  measureClock(serverTime, startedAt, receivedAt = Date.now()) {
+    if (!Number.isFinite(serverTime) || !Number.isFinite(startedAt)) return;
+    const rtt = receivedAt - startedAt;
+    if (rtt < 0 || rtt > 8000) return;
+    this.clockSamples = [...this.clockSamples.filter(s => receivedAt - s.at < 90000),
+      {at: receivedAt, rtt, offset: serverTime - (startedAt + receivedAt) / 2}].slice(-10);
+    const best = this.clockSamples.reduce((a,b) => a.rtt < b.rtt ? a : b);
+    this.serverOffset = best.offset; this.clockMeasuredAt = receivedAt;
+  }
   setConnection(value) { this.connection = value; this.live = value === 'live' || value === 'polling'; this.emit('connection', value); }
   endpoint(path) {
     if (this.showSlug && path.startsWith('/api/')) return path + (path.includes('?') ? '&' : '?') + 'show=' + encodeURIComponent(this.showSlug) + '&entry=' + (this.admin || this.directShow ? 'direct' : 'root');
@@ -116,6 +126,7 @@ export class VoteClient extends EventTarget {
   }
   async api(path, options = {}) {
     const contextEpoch = this.contextEpoch;
+    const startedAt = Date.now();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     const headers = {'Accept': 'application/json', ...options.headers};
@@ -125,6 +136,7 @@ export class VoteClient extends EventTarget {
       const response = await fetch(this.endpoint(path), {...options, headers, credentials: 'same-origin', cache: 'no-store', signal: controller.signal});
       const body = await response.json().catch(() => ({}));
       if (contextEpoch !== this.contextEpoch) throw new DOMException('场次已切换，请以当前场次为准。', 'AbortError');
+      this.measureClock(body.serverTime || body.snapshot?.serverTime || body.state?.serverTime, startedAt);
       if (!response.ok && body.error?.code === 'show_changed') this.consume('show_changed', {activeSlug:body.error.activeSlug});
       if (!response.ok) throw new ApiError(response, body);
       return body;
@@ -143,10 +155,26 @@ export class VoteClient extends EventTarget {
         state = {...state, messages:[...state.messages, ...previous.messages.filter(message => !known.has(message.id) && message.createdAt >= state.serverTime)].slice(-60)};
       }
       state = {...(older ? previous : state), ...(me ? {me} : {})};
+      // Progress has its own sequence; an unrelated personal vote/profile event can be older.
+      const oldProgress = previous.me?.raffle, newProgress = state.me?.raffle;
+      if (oldProgress && state.me && oldProgress.roundId === state.live?.raffle?.id && state.me.id === previous.me?.id &&
+          (!newProgress || oldProgress.roundId !== newProgress.roundId || oldProgress.sequence > newProgress.sequence)) {
+        state = {...state, me: {...state.me, raffle: oldProgress}};
+      }
+      if (previous.live?.raffle?.id === state.live?.raffle?.id &&
+          (previous.live?.raffle?.sampledAt || 0) > (state.live?.raffle?.sampledAt || state.serverTime || 0)) {
+        state = {...state, live: {...state.live, raffle: {...state.live.raffle,
+          peers: previous.live.raffle.peers, participants: previous.live.raffle.participants,
+          sampledAt: previous.live.raffle.sampledAt}}};
+      }
+      if (previous.live?.finale && state.live?.finale && previous.live.finale.revision === state.live.finale.revision &&
+          (previous.live.finale.sampledAt || 0) > (state.live.finale.sampledAt || state.serverTime || 0)) {
+        state = {...state, live: {...state.live, finale: previous.live.finale}};
+      }
     }
     if (state.show?.slug) this.showSlug = state.show.slug;
     if (!this.admin && state.messages) state = {...state, messages:state.messages.filter(message => !this.deletedMessages.has(message.id))};
-    if (state.serverTime && state.serverTime !== previous?.serverTime) this.serverOffset = state.serverTime - Date.now();
+    if (state.serverTime && state.serverTime !== previous?.serverTime && Date.now() - this.clockMeasuredAt > 90000) this.serverOffset = state.serverTime - Date.now();
     this.state = state;
     this.emit('change', state);
   }
@@ -219,7 +247,7 @@ export class VoteClient extends EventTarget {
   }
   consume(type, data) {
     this.lastEvent = Date.now(); this.retry = 0;
-    if (data.serverTime) this.serverOffset = data.serverTime - Date.now();
+    if (data.serverTime && Date.now() - this.clockMeasuredAt > 90000) this.serverOffset = data.serverTime - Date.now();
     if (type === 'show_changed') {
       if (!this.admin && !this.directShow && data.activeSlug !== this.showSlug) {
         this.stopStream(); ++this.contextEpoch; ++this.identityEpoch; this.state = null;
@@ -229,6 +257,22 @@ export class VoteClient extends EventTarget {
       return;
     }
     if (type === 'catalog') { this.emit('catalog', data); return; }
+    if (['raffle','raffle_admin','finale_clock','live'].includes(type)) {
+      if (!this.state || data.streamId !== this.state.streamId || data.revision !== this.state.revision) return;
+      if (type === 'raffle' || type === 'raffle_admin') {
+        const round = this.state.live?.raffle;
+        if (!round || data.roundId !== round.id || data.serverTime < (round.sampledAt || 0)) return;
+        if (type === 'raffle') this.accept({...this.state, live: {...this.state.live, raffle: {
+          ...round, participants: data.participants ?? round.participants, peers: data.peers || round.peers,
+          status: data.status || round.status, sampledAt: data.serverTime,
+          ...(data.winners ? {winners: data.winners} : {})}}});
+      } else if (type === 'finale_clock') {
+        if (data.finale?.revision !== this.state.live?.finale?.revision ||
+            data.serverTime < (this.state.live?.finale?.sampledAt || 0)) return;
+        this.accept({...this.state, live: {...this.state.live, finale: {...data.finale, sampledAt: data.serverTime}}});
+      } else if (data.live) this.accept({...this.state, live: data.live});
+      this.emit(type, data); return;
+    }
     if (type === 'snapshot' || type === 'admin_state') { this.accept(data); this.setConnection('live'); }
     else if (type === 'state') this.accept({...data, me: this.state?.me});
     else if (type === 'counts' && this.state && data.streamId === this.state.streamId && data.revision === this.state.revision && data.serverTime >= this.state.serverTime) {
@@ -315,26 +359,41 @@ export class VoteClient extends EventTarget {
       const watchdog = setInterval(() => {
         if (generation !== this.generation || Date.now() - this.lastEvent > 55000) { clearInterval(watchdog); stream.close(); resolve(); }
       }, 5000);
-      for (const type of ['snapshot','admin_state','state','counts','me','messages','message_deleted','heartbeat','resync','show_changed','catalog']) {
+      for (const type of ['snapshot','admin_state','state','counts','me','messages','message_deleted','heartbeat','resync','show_changed','catalog','raffle','raffle_admin','finale_clock','live']) {
         stream.addEventListener(type, event => { if(generation === this.generation) this.consume(type,JSON.parse(event.data)); });
       }
       stream.onerror = () => { clearInterval(watchdog); stream.close(); this.poll(generation).then(resolve,resolve); };
     });
   }
   async poll(generation) {
+    let lastSnapshotAt = 0;
     while (generation === this.generation && !document.hidden && !this.stopped) {
-      try { await this.refresh(); }
+      try {
+        // A tiny probe makes short live rounds discoverable without repeatedly
+        // downloading every actor/message to every compatibility-mode phone.
+        const pulse = await this.api('/api/clock');
+        if (!this.admin && !this.directShow && pulse.activeSlug && pulse.activeSlug !== this.showSlug) {
+          this.consume('show_changed', {activeSlug:pulse.activeSlug}); return;
+        }
+        if (this.pollNeedsSnapshot(pulse, lastSnapshotAt)) { await this.refresh(); lastSnapshotAt = Date.now(); }
+      }
       catch (error) {
         if (generation === this.generation && error.status === 401) { this.emit('expired', null); this.stopped = this.admin; }
         throw error;
       }
       if (generation !== this.generation) return;
       this.setConnection('polling');
-      await delay(14000 + Math.random() * 3000);
+      await delay(2800 + Math.random() * 1100);
     }
+  }
+  pollNeedsSnapshot(pulse, lastSnapshotAt) {
+    return !this.state || pulse.streamId !== this.state.streamId || pulse.revision !== this.state.revision ||
+      ['raffle','finale'].includes(pulse.mode) || Date.now() - lastSnapshotAt >= 14000;
   }
   async vote(contestant, voted) {
     if (!this.live || this.pending.size || Date.now() < this.nextVoteAt) return false;
+    if (this.state?.live && this.state.live.mode !== 'vote') return false;
+    if (contestant.role === 'mentor' && (!voted || contestant.id !== this.state?.currentId || this.state?.me?.votes?.includes(contestant.id))) return false;
     const identityEpoch = this.identityEpoch;
     this.pending.add(contestant.id); this.emit('change', this.state);
     try {
@@ -360,6 +419,24 @@ export class VoteClient extends EventTarget {
     if (result.me?.id !== this.state?.me?.id) return false;
     this.consume('me', result.me);
     return true;
+  }
+  acceptRaffleMe(progress) {
+    if (!progress || !this.state?.me || progress.roundId !== this.state.live?.raffle?.id) return;
+    const before = this.state.me.raffle;
+    if (before?.roundId === progress.roundId && before.sequence > progress.sequence) return;
+    this.accept({...this.state, me: {...this.state.me, raffle: progress}});
+  }
+  async joinRaffle(roundId) {
+    const identityEpoch = this.identityEpoch;
+    const result = await this.api('/api/live/raffle/join', {method:'POST',body:JSON.stringify({roundId})});
+    if (identityEpoch !== this.identityEpoch) return null;
+    this.acceptRaffleMe(result.me); return result;
+  }
+  async raffleProgress(payload) {
+    const identityEpoch = this.identityEpoch;
+    const result = await this.api('/api/live/raffle/progress', {method:'PUT',body:JSON.stringify(payload)});
+    if (identityEpoch !== this.identityEpoch) return null;
+    this.acceptRaffleMe(result.me); return result;
   }
   async message(text) {
     const identityEpoch = this.identityEpoch;

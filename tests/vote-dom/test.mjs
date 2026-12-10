@@ -229,28 +229,25 @@ test('public vote page: initial SSE, vote, cancel, broadcast, lock, ban, recover
   }finally{f.clean();}
 });
 
-test('nickname: save, render as text, validate length, clear and restore on entry',async()=>{
+test('nickname: require xxx的xxx, reject markup/empty, edit and display safely',async()=>{
   const f=await fixture('index',{server:new MockApi({username:'原昵称'})});
   try{
     await until(()=>!f.$('#edit-username').disabled,'nickname editor ready');
-    assert.ok(f.$('#edit-username').textContent.includes('原昵称'));
     f.click('#edit-username');assert.equal(f.$('#username-input').value,'原昵称');
-    f.input('#username-input','<svg onload=x>');f.submit('#username-form');
-    await until(()=>f.$('#username-dialog').hidden,'nickname saved');
-    assert.equal(f.server.me.username,'<svg onload=x>');
-    assert.ok(f.$('#edit-username').textContent.includes('<svg onload=x>'));
-    assert.equal(f.$$('#edit-username svg').length,0);
-    f.input('#message-input','今天真开心');f.submit('#message-form');
-    await until(()=>f.$('.message-by')?.textContent==='<svg onload=x>','nickname shown on message');
-    assert.equal(f.$$('#message-list svg').length,0,'nickname markup stays plain text');
-    f.click('#edit-username');f.input('#username-input','字'.repeat(21));
     const calls=f.server.calls.filter(c=>c.path==='/api/profile').length;
-    f.submit('#username-form');assert.equal(f.$('#username-error').hidden,false);
-    assert.equal(f.server.calls.filter(c=>c.path==='/api/profile').length,calls);
-    f.input('#username-input','');f.submit('#username-form');
-    await until(()=>f.$('#username-dialog').hidden&&f.server.me.username==='','nickname cleared');
-    assert.equal(f.$('#edit-username').textContent,'设置我的昵称');
-    assert.equal(f.$('.message-by').textContent,'<svg onload=x>','existing messages keep their original author');
+    for(const value of ['<svg onload=x>','', '没有连接字', '的后半段', '前半段的', '字'.repeat(21)]){
+      f.input('#username-input',value);f.submit('#username-form');
+      assert.equal(f.$('#username-error').hidden,false);
+      assert.equal(f.server.calls.filter(c=>c.path==='/api/profile').length,calls);
+    }
+    f.input('#username-input','爱笑的小鱼');f.submit('#username-form');
+    await until(()=>f.$('#username-dialog').hidden,'nickname saved');
+    assert.equal(f.server.me.username,'爱笑的小鱼');
+    assert.ok(f.$('#edit-username').textContent.includes('爱笑的小鱼'));
+    f.input('#message-input','今天真开心');f.submit('#message-form');
+    await until(()=>f.$('.message-by')?.textContent==='爱笑的小鱼','nickname shown on message');
+    f.click('#edit-username');f.input('#username-input','快乐的旦口');f.submit('#username-form');
+    await until(()=>f.$('#username-dialog').hidden&&f.server.me.username==='快乐的旦口','nickname edited');
   }finally{f.clean();}
 });
 

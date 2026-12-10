@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import secrets
 import time
@@ -20,6 +21,7 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from . import observations as obs
+from .live import POSTER_LIMIT, audience, save_poster
 from .shows import ShowRegistry
 from .core import (
     ADMIN_SECONDS,
@@ -67,6 +69,32 @@ class ProfilePayload(BaseModel):
     username: str = Field(max_length=200)
 
 
+class RaffleJoinPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    roundId: str = Field(min_length=8, max_length=80)
+
+
+class RaffleProgressPayload(RaffleJoinPayload):
+    sequence: StrictInt = Field(ge=1, le=10000000)
+    progress: StrictInt = Field(ge=0, le=1000000)
+
+
+class FinaleClockPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sourceId: str = Field(pattern=r"^[A-Za-z0-9_-]{8,80}$")
+    ended: StrictBool = False
+    revision: StrictInt = Field(ge=0)
+    position: float = Field(ge=0, le=14400, allow_inf_nan=False, strict=True)
+    playing: StrictBool
+
+
+class FinaleClockClaimPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sourceId: str = Field(pattern=r"^[A-Za-z0-9_-]{8,80}$")
+    takeover: StrictBool = False
+    release: StrictBool = False
+
+
 class LoginPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
     password: str = Field(min_length=1, max_length=1024)
@@ -94,13 +122,13 @@ class SafetyMiddleware:
                     b"x-content-type-options": b"nosniff",
                     b"referrer-policy": b"no-referrer",
                     b"x-frame-options": b"DENY",
-                    b"permissions-policy": b"camera=(), microphone=(), geolocation=()",
-                    b"content-security-policy": b"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+                    b"permissions-policy": b"camera=(), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self), magnetometer=(self)",
+                    b"content-security-policy": b"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
                 }
                 if path.startswith("/api/") or path.startswith("/admin"):
                     extra[b"cache-control"] = b"no-store"
                     extra[b"x-robots-tag"] = b"noindex, nofollow"
-                elif path in {"/", "/players", "/index.html", "/players.html"} or path.endswith((".js", ".css")):
+                elif path in {"/", "/players", "/screen", "/index.html", "/players.html", "/screen.html"} or path.endswith((".js", ".css")):
                     extra[b"cache-control"] = b"no-cache"
                 output_headers = [(key, value) for key, value in output_headers if key.lower() not in extra]
                 output_headers.extend(extra.items())
@@ -117,7 +145,10 @@ class SafetyMiddleware:
             if (origin and origin not in self.config.allowed_origins) or headers.get("sec-fetch-site") == "cross-site":
                 await reject(403, "origin_forbidden", "请在本站页面内操作。")
                 return
-            if headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+            upload = path == "/api/admin/posters" and scope["method"] == "POST"
+            maximum = POSTER_LIMIT if upload else MAX_BODY
+            expected_types = {"image/jpeg", "image/png", "image/webp"} if upload else {"application/json"}
+            if headers.get("content-type", "").split(";", 1)[0].strip().lower() not in expected_types:
                 await reject(415, "json_required", "请求必须使用 JSON 格式。")
                 return
             try:
@@ -125,7 +156,7 @@ class SafetyMiddleware:
             except ValueError:
                 await reject(400, "invalid_length", "请求长度无效。")
                 return
-            if declared_length > MAX_BODY or declared_length < 0:
+            if declared_length > maximum or declared_length < 0:
                 await reject(413, "body_too_large", "请求内容过大。")
                 return
             body = bytearray()
@@ -134,7 +165,7 @@ class SafetyMiddleware:
                 if message["type"] == "http.disconnect":
                     return
                 body.extend(message.get("body", b""))
-                if len(body) > MAX_BODY:
+                if len(body) > maximum:
                     await reject(413, "body_too_large", "请求内容过大。")
                     return
                 if not message.get("more_body", False):
@@ -228,13 +259,34 @@ class Runtime:
         self.pending_messages: list[dict[str, Any]] = []
         self.admin_dirty = False
         self.public_dirty = False
+        self.clock_pending = False
 
     async def pump(self) -> None:
         next_messages = time.monotonic() + 0.8
         next_counts = time.monotonic() + 3
+        next_race = time.monotonic() + 1
+        next_roster = time.monotonic() + 3
+        next_clock = time.monotonic() + 2
         while True:
             await asyncio.sleep(0.2)
             current = time.monotonic()
+            if self.store.live.tick():
+                self.after_admin({"action": "raffle_deadline"})
+            if current >= next_race:
+                if self.store.live.round and self.store.live.round["status"] == "running":
+                    self.hub.publish("raffle", self.store.live.progress_event())
+                next_race = current + 1
+            if current >= next_roster:
+                if self.store.live.round and self.store.live.round["status"] == "running":
+                    self.hub.publish("raffle_admin", self.store.live.players(), audience="admin")
+                next_roster = current + 3
+            if current >= next_clock:
+                if self.clock_pending:
+                    payload = {**self.store.live.envelope(), "finale": self.store.live.finale_view()}
+                    self.hub.publish("finale_clock", payload)
+                    self.hub.publish("finale_clock", payload, audience="admin")
+                    self.clock_pending = False
+                next_clock = current + 2
             if current >= next_messages:
                 if self.pending_messages:
                     self.hub.publish("messages", {"messages": self.pending_messages}, audience="public")
@@ -270,8 +322,8 @@ class Runtime:
             self.hub.publish("message_deleted", {"id": message_id})
         if "message" in effects:
             self.hub.publish("messages", {"messages": [effects["message"]]})
-        if "banUserId" in effects:
-            user_id = effects["banUserId"]
+        if "banUserId" in effects or "profileUserId" in effects:
+            user_id = effects.get("banUserId") or effects["profileUserId"]
             self.hub.publish("me", self.store.me(user_id), user_id=user_id)
         # 管理台同步优先；控制变更在事务提交后立即发出，不等待节流批次。
         self.hub.publish("admin_state", self.store.state(admin=True), audience="admin")
@@ -371,7 +423,16 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     @application.get("/api/health")
     async def health() -> dict[str, Any]:
-        return {"ok": True, "service": "dankou-vote", "version": 1}
+        return {"ok": True, "service": "dankou-vote", "version": 2}
+
+    @application.get("/api/clock")
+    async def clock(request: Request) -> dict[str, Any]:
+        # Tiny public control probe for browsers that cannot keep an SSE stream.
+        # Do not build a snapshot, read the roster, or create a viewer identity here.
+        current = runtime(request).store
+        return {"serverTime": now_ms(), "revision": current.meta["revision"],
+                "streamId": current.stream_id, "mode": current.live.config["mode"],
+                "activeSlug": registry(request).active}
 
     @application.post("/api/session")
     async def session(payload: SessionPayload, request: Request, response: Response) -> dict[str, Any]:
@@ -402,8 +463,34 @@ def create_app(config: Config | None = None) -> FastAPI:
                 if item.store is not root:
                     item.store.update_profile(user_id, payload.username)
                 registry(request).ensure_user(item.store, user_id)
+                fresh_messages = {m["id"]: item.store.public_message(m) for m in item.store.messages}
+                item.pending_messages = [fresh_messages.get(m["id"], m) for m in item.pending_messages]
                 item.hub.publish("me", item.store.me(user_id), user_id=user_id)
+                # Registration is private until this person has visible content. A burst
+                # of 200 first nicknames must not fan out 200 full snapshots to every phone.
+                visible_message = any(m["user_id"] == user_id and not m["deleted_at"] for m in item.store.messages)
+                round_info = item.store.live.round
+                winner = round_info and any(w["id"] == user_id for w in json.loads(round_info["winners"]))
+                if visible_message or winner:
+                    item.hub.publish("state", item.store.state())
+                item.admin_dirty = True
         return {"me": current.store.me(user_id)}
+
+    @application.post("/api/live/raffle/join")
+    async def raffle_join(payload: RaffleJoinPayload, request: Request) -> dict[str, Any]:
+        user_id, _ = viewer(request)
+        return runtime(request).store.live.join(user_id, payload.roundId)
+
+    @application.put("/api/live/raffle/progress")
+    async def raffle_progress(payload: RaffleProgressPayload, request: Request) -> dict[str, Any]:
+        user_id, _ = viewer(request)
+        return runtime(request).store.live.progress(user_id, payload.model_dump())
+
+    @application.get("/api/live/raffle/state")
+    async def raffle_state(request: Request) -> dict[str, Any]:
+        user_id, _ = viewer(request)
+        live = runtime(request).store.live
+        return {"raffle": live.raffle_view(), "me": live.own(user_id), **live.envelope()}
 
     @application.put("/api/votes/{contestant_id}")
     async def vote(contestant_id: str, payload: VotePayload, request: Request) -> dict[str, Any]:
@@ -511,6 +598,15 @@ def create_app(config: Config | None = None) -> FastAPI:
         session_id, _ = administrator(request)
         current = runtime(request)
         result, effects = current.store.admin_action(session_id, payload)
+        if "profileUserId" in effects:
+            registry(request).propagate_review(current.store, effects["profileUserId"])
+            for item in registry(request).runtimes.values():
+                fresh_messages = {m["id"]: item.store.public_message(m) for m in item.store.messages}
+                item.pending_messages = [fresh_messages.get(m["id"], m) for m in item.pending_messages]
+                if item.store is not current.store and item.store.db.execute("SELECT 1 FROM users WHERE id=?", (effects["profileUserId"],)).fetchone():
+                    item.hub.publish("me", item.store.me(effects["profileUserId"]), user_id=effects["profileUserId"])
+                    item.hub.publish("state", item.store.state())
+                    item.admin_dirty = True
         current.after_admin(effects)
         if payload.get("action") == "settings":
             slug = current.store.show_slug
@@ -520,6 +616,51 @@ def create_app(config: Config | None = None) -> FastAPI:
                 item.hub.publish("catalog", registry(request).catalog(), audience="admin")
         result["state"] = decorate(request, result["state"])
         return result
+
+    @application.get("/api/admin/audience")
+    async def admin_audience(request: Request, offset: int = 0, limit: int = 100, q: str = "", active: bool = False) -> dict[str, Any]:
+        administrator(request)
+        if not 0 <= offset <= 1000000 or not 1 <= limit <= 200 or len(q) > 80:
+            raise DomainError(422, "invalid_input", "名单查询参数不正确。")
+        return audience(runtime(request).store, offset=offset, limit=limit, query=q, active=active)
+
+    @application.get("/api/admin/raffle/players")
+    async def admin_raffle_players(request: Request) -> dict[str, Any]:
+        administrator(request)
+        return runtime(request).store.live.players()
+
+    @application.post("/api/admin/finale/clock-claim")
+    async def finale_clock_claim(payload: FinaleClockClaimPayload, request: Request) -> dict[str, Any]:
+        session_id, _ = administrator(request)
+        current = runtime(request)
+        result = current.store.live.claim_clock(payload.sourceId, session_id, takeover=payload.takeover, release=payload.release)
+        if payload.release:
+            current.clock_pending = True
+        return result
+
+    @application.post("/api/admin/finale/clock")
+    async def finale_clock(payload: FinaleClockPayload, request: Request) -> dict[str, Any]:
+        session_id, _ = administrator(request)
+        current = runtime(request)
+        result = current.store.live.report_clock(payload.model_dump(), session_id)
+        current.clock_pending = True
+        return result
+
+    @application.post("/api/admin/posters")
+    async def upload_poster(request: Request) -> dict[str, Any]:
+        administrator(request)
+        content = await request.body()
+        return await run_in_threadpool(save_poster, registry(request).poster_directory, content)
+
+    @application.get("/media/posters/{filename}", include_in_schema=False)
+    async def poster(filename: str, request: Request) -> FileResponse:
+        import re
+        if not re.fullmatch(r"[a-f0-9]{64}\.webp", filename):
+            raise DomainError(404, "poster_not_found", "海报不存在。")
+        path = registry(request).poster_directory / filename
+        if not path.is_file():
+            raise DomainError(404, "poster_not_found", "海报不存在。")
+        return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "public,max-age=31536000,immutable"})
 
     @application.get("/api/admin/events")
     async def admin_events(request: Request) -> StreamingResponse:
@@ -571,6 +712,15 @@ def create_app(config: Config | None = None) -> FastAPI:
     async def show_players(slug: str, request: Request) -> FileResponse:
         registry(request).get(slug)
         return FileResponse(STATIC_DIR / "players.html", headers={"Cache-Control": "no-store"})
+
+    @application.get("/s/{slug}/screen", include_in_schema=False)
+    async def show_screen(slug: str, request: Request) -> FileResponse:
+        registry(request).get(slug)
+        return FileResponse(STATIC_DIR / "screen.html", headers={"Cache-Control": "no-store"})
+
+    @application.get("/screen", include_in_schema=False)
+    async def screen_page() -> FileResponse:
+        return FileResponse(STATIC_DIR / "screen.html", headers={"Cache-Control": "no-store"})
 
     @application.get("/api/admin/export")
     async def admin_export(request: Request) -> Response:

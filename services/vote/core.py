@@ -234,7 +234,10 @@ class VoteStore:
                 self.db.execute("DELETE FROM tokens WHERE expires_at < ?", (now_ms(),))
                 self.db.execute("DELETE FROM admin_sessions WHERE expires_at < ?", (now_ms(),))
                 self.db.execute("DELETE FROM request_dedupe WHERE created_at < ?", (now_ms() - 7 * 86400000,))
+            from .live import LiveState, migrate
+            migrate(self)
             self.reload()
+            self.live = LiveState(self)
             from . import observations
             observations.initialize(self, legacy=bool(self.db.execute("SELECT 1 FROM users LIMIT 1").fetchone()))
         except Exception:
@@ -246,6 +249,8 @@ class VoteStore:
 
     def close(self) -> None:
         with self.lock:
+            if hasattr(self, "live"):
+                self.live.checkpoint()
             self.db.close()
             fcntl.flock(self.process_lock, fcntl.LOCK_UN)
             self.process_lock.close()
@@ -268,6 +273,8 @@ class VoteStore:
         self.messages = [dict(row) for row in self.db.execute("SELECT * FROM messages ORDER BY created_at DESC,rowid DESC LIMIT 160")]
         self.audit = [dict(row) for row in self.db.execute("SELECT * FROM audit ORDER BY id DESC LIMIT 100")]
         self.invalidate()
+        if hasattr(self, "live"):
+            self.live.reload()
 
     def invalidate(self, public: bool = True) -> None:
         if public:
@@ -292,6 +299,8 @@ class VoteStore:
                 adjustments.append(view)
         result = {
             "id": row["id"], "name": row["name"], "group": row["group_name"],
+            "role": row.get("role", "contestant"), "posterUrl": row.get("poster_url", ""),
+            "posterFace": json.loads(row.get("poster_face", '{"x":50,"y":28,"scale":1.5}')),
             "order": row["sort_order"], "status": row["status"], "voting": row["voting"],
             "epoch": row["epoch"], "published": bool(row["published"]),
             "votes": max(0, row["raw_votes"] + row["adjustment_total"]) if visible else None,
@@ -324,6 +333,8 @@ class VoteStore:
             else:
                 self._public_cached = cached
         result = {**cached, "serverTime": now_ms()}
+        if hasattr(self, "live"):
+            result["live"] = self.live.view(admin)
         if hasattr(self, "show_slug"):
             result["show"] = {"slug": self.show_slug, "title": self.meta["title"], "url": "/s/" + self.show_slug}
         if admin:
@@ -334,16 +345,19 @@ class VoteStore:
     def me(self, user_id: str) -> dict[str, Any]:
         cached = self.user_cache.get(user_id)
         if cached is None:
-            row = self.db.execute("SELECT id,banned_until,version,username FROM users WHERE id=?", (user_id,)).fetchone()
+            row = self.db.execute("SELECT id,banned_until,version,username,nickname_status,nickname_reason FROM users WHERE id=?", (user_id,)).fetchone()
             if row is None:
                 raise DomainError(401, "session_required", "观众身份已失效，请重新连接。")
             votes = [row[0] for row in self.db.execute("SELECT contestant_id FROM votes WHERE user_id=? AND selected=1 ORDER BY contestant_id", (user_id,))]
-            cached = {"id": user_id, "username": row["username"], "votes": votes, "bannedUntil": row["banned_until"], "version": row["version"]}
+            cached = {"id": user_id, "username": row["username"], "votes": votes, "bannedUntil": row["banned_until"], "version": row["version"], "nicknameStatus": row["nickname_status"], "nicknameReason": row["nickname_reason"], "needsNickname": row["nickname_status"] != "active"}
             self.user_cache[user_id] = cached
         self.user_cache.move_to_end(user_id)
         while len(self.user_cache) > 30000:
             self.user_cache.popitem(last=False)
-        return {**cached, "votes": list(cached["votes"])}
+        result = {**cached, "votes": list(cached["votes"])}
+        if hasattr(self, "live"):
+            result["raffle"] = self.live.own(user_id)
+        return result
 
     def snapshot(self, user_id: str) -> dict[str, Any]:
         return {**self.state(), "me": self.me(user_id)}
@@ -456,15 +470,21 @@ class VoteStore:
                 replayed = True
             else:
                 # 不依赖网页、缓存或点击时刻；取事务内行状态裁决锁票。
-                row = self.db.execute("SELECT voting,epoch FROM contestants WHERE id=?", (contestant_id,)).fetchone()
+                row = self.db.execute("SELECT voting,epoch,role FROM contestants WHERE id=?", (contestant_id,)).fetchone()
                 if row is None:
                     raise DomainError(404, "contestant_not_found", "这位选手不存在。")
+                if self.meta["live"]["mode"] != "vote":
+                    raise DomainError(409, "vote_mode_inactive", "当前正在进行现场互动，投票暂时暂停。", state=self.state())
+                if row["role"] == "mentor" and contestant_id != self.meta["current_id"]:
+                    raise DomainError(409, "mentor_not_current", "只能向当前正在表演的导师投鸡蛋。", state=self.state())
                 if row["voting"] != "open":
                     raise DomainError(409, "vote_locked", "该选手尚未开票或已经锁票。", state=self.state())
                 if row["epoch"] != payload["epoch"]:
                     raise DomainError(409, "stale_epoch", "开票状态已变化，请刷新后重试。", state=self.state())
                 previous = self.db.execute("SELECT selected FROM votes WHERE user_id=? AND contestant_id=?", (user_id, contestant_id)).fetchone()
                 old_value = bool(previous["selected"]) if previous else False
+                if row["role"] == "mentor" and old_value and not payload["voted"]:
+                    raise DomainError(409, "egg_irrevocable", "鸡蛋已经投出，无法取消。")
                 if old_value != payload["voted"]:
                     self.limits.check("vote", user_id, self.config.vote_interval_ms)
                     self.db.execute(
@@ -498,16 +518,27 @@ class VoteStore:
         return cleaned
 
     def update_profile(self, user_id: str, username: str, *, record_observation: bool = True) -> dict[str, Any]:
-        username = self.clean_text(username, MAX_USERNAME_LENGTH, "昵称", allow_empty=True)
+        from .live import valid_nickname
+        username = self.clean_text(username, MAX_USERNAME_LENGTH, "昵称")
+        if not valid_nickname(username):
+            raise DomainError(422, "invalid_nickname", "请按“xxx的xxx”设置昵称，例如“爱笑的小鱼”。")
         with self.transaction():
-            user = self.db.execute("SELECT username FROM users WHERE id=?", (user_id,)).fetchone()
+            user = self.db.execute("SELECT username,nickname_status FROM users WHERE id=?", (user_id,)).fetchone()
             if user is None:
                 raise DomainError(401, "session_required", "观众身份已失效，请重新连接。")
-            if user["username"] != username:
-                self.db.execute("UPDATE users SET username=?,version=version+1 WHERE id=?", (username, user_id))
+            if user["nickname_status"] == "rejected" and user["username"] == username:
+                raise DomainError(409, "nickname_rejected", "这个昵称已被退回，请换一个友善的昵称。")
+            if user["username"] != username or user["nickname_status"] != "active":
+                self.db.execute("UPDATE users SET username=?,nickname_status='active',nickname_reason='',version=version+1 WHERE id=?", (username, user_id))
+                self.db.execute("UPDATE messages SET username=? WHERE user_id=?", (username, user_id))
                 if record_observation:
                     from .observations import record
                     record(self, "profile", user_id, detail={"previousUsername": user["username"], "username": username})
+        for message in self.messages:
+            if message["user_id"] == user_id:
+                message["username"] = username
+        self.invalidate()
+        self.live.invalidate_names()
         self.user_cache.pop(user_id, None)
         return {"me": self.me(user_id)}
 
@@ -523,8 +554,15 @@ class VoteStore:
         with self.transaction():
             previous = self._dedupe(scope, payload["requestId"], normalized)
             if previous is not None:
+                # A retry returns the present public name, even if a moderator has
+                # rejected the nickname since the original message was committed.
+                from .live import display_name
+                user = self.db.execute("SELECT username,nickname_status FROM users WHERE id=?", (user_id,)).fetchone()
+                previous["message"]["username"] = display_name(user)
                 return {**previous, "replayed": True}
-            user = self.db.execute("SELECT banned_until,username FROM users WHERE id=?", (user_id,)).fetchone()
+            user = self.db.execute("SELECT banned_until,username,nickname_status FROM users WHERE id=?", (user_id,)).fetchone()
+            if user["nickname_status"] != "active":
+                raise DomainError(409, "nickname_required", "请先设置“xxx的xxx”格式的昵称再发送弹幕。")
             if user["banned_until"] > now_ms():
                 raise DomainError(403, "message_banned", "你暂时不能发送弹幕。", bannedUntil=user["banned_until"])
             self.limits.check("message", user_id, self.config.message_interval_ms)
@@ -598,23 +636,40 @@ class VoteStore:
         self.db.execute("UPDATE meta SET value=? WHERE key=?", (compact(value), key))
 
     def _upsert_contestant(self, value: Any) -> str:
-        if not isinstance(value, dict):
-            raise DomainError(422, "invalid_input", "选手信息格式不正确。")
-        name = self.clean_text(value.get("name"), 60, "选手名称")
+        from .live import number
+        if not isinstance(value, dict) or set(value) - {"id", "name", "group", "order", "role", "posterUrl", "posterFace"}:
+            raise DomainError(422, "invalid_input", "演员信息格式不正确。")
+        name = self.clean_text(value.get("name"), 60, "演员名称")
         group = self.clean_text(value.get("group", ""), 40, "组别", allow_empty=True)
         existing_id = value.get("id")
-        if existing_id is not None:
-            existing = self._require_contestant(existing_id)
+        existing = self._require_contestant(existing_id) if existing_id is not None else None
+        role = value.get("role", existing["role"] if existing else "contestant")
+        if not isinstance(role, str) or role not in {"contestant", "mentor"}:
+            raise DomainError(422, "invalid_input", "演员身份需为选手或导师。")
+        if existing and role != existing["role"] and self.db.execute("SELECT 1 FROM votes WHERE contestant_id=?", (existing_id,)).fetchone():
+            raise DomainError(409, "role_in_use", "已有投票记录的演员不能更改选手/导师身份。")
+        poster = value.get("posterUrl", existing["poster_url"] if existing else "")
+        if not isinstance(poster, str) or poster and not re.fullmatch(r"/media/posters/[a-f0-9]{64}\.webp", poster):
+            raise DomainError(422, "invalid_input", "请先上传本站海报，再保存演员资料。")
+        if poster and hasattr(self, "poster_directory") and not (self.poster_directory / poster.rsplit("/", 1)[-1]).is_file():
+            raise DomainError(422, "invalid_input", "这张海报不存在，请重新上传。")
+        face = value.get("posterFace", json.loads(existing["poster_face"]) if existing else {"x": 50, "y": 28, "scale": 1.5})
+        if not isinstance(face, dict) or set(face) != {"x", "y", "scale"}:
+            raise DomainError(422, "invalid_input", "人脸裁切位置格式不正确。")
+        number(face["x"], 0, 100, "人脸横坐标")
+        number(face["y"], 0, 100, "人脸纵坐标")
+        number(face["scale"], 1, 3, "人脸缩放")
+        if existing:
             order = self.require_int(value.get("order", existing["sort_order"]), 0, 100000, "顺序")
-            self.db.execute("UPDATE contestants SET name=?,group_name=?,sort_order=? WHERE id=?", (name, group, order, existing_id))
+            self.db.execute("UPDATE contestants SET name=?,group_name=?,sort_order=?,role=?,poster_url=?,poster_face=? WHERE id=?", (name, group, order, role, poster, compact(face), existing_id))
             return existing_id
         count = self.db.execute("SELECT COUNT(*) FROM contestants").fetchone()[0]
         if count >= MAX_CONTESTANTS:
-            raise DomainError(422, "contestant_limit", "最多支持 200 位选手。")
+            raise DomainError(422, "contestant_limit", "最多支持 200 位演员。")
         last_order = self.db.execute("SELECT COALESCE(MAX(sort_order),-1)+1 FROM contestants").fetchone()[0]
         order = self.require_int(value.get("order", last_order), 0, 100000, "顺序")
         contestant_id = "c_" + secrets.token_urlsafe(9)
-        self.db.execute("INSERT INTO contestants(id,name,group_name,sort_order,created_at) VALUES (?,?,?,?,?)", (contestant_id, name, group, order, now_ms()))
+        self.db.execute("INSERT INTO contestants(id,name,group_name,sort_order,created_at,role,poster_url,poster_face) VALUES (?,?,?,?,?,?,?,?)", (contestant_id, name, group, order, now_ms(), role, poster, compact(face)))
         return contestant_id
 
     def admin_action(self, admin_session: str, payload: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -631,6 +686,8 @@ class VoteStore:
             "message": {"text", "highlight"}, "delete_message": {"messageId"},
             "ban": {"userId", "seconds"}, "settings": {"title"},
         }
+        from .live import ACTIONS
+        fields.update(ACTIONS)
         if not isinstance(action, str) or action not in fields:
             raise DomainError(422, "invalid_action", "不支持此管理操作。")
         if set(payload) - base_keys - fields[action]:
@@ -645,7 +702,14 @@ class VoteStore:
             if type(expected) is not int or expected != revision:
                 raise DomainError(409, "revision_conflict", "另一位管理员已更新状态，请检查最新信息后重试。", state=self.state(admin=True))
             detail = {key: value for key, value in payload.items() if key not in base_keys}
-            if action == "upsert_contestant":
+            if action in ACTIONS:
+                self.live.action(action, payload, {**effects, "adminSession": admin_session})
+                if action == "nickname_review":
+                    effects["profileUserId"] = payload["userId"]
+                    from .live import display_name
+                    user = self.db.execute("SELECT username,nickname_status FROM users WHERE id=?", (payload["userId"],)).fetchone()
+                    self.db.execute("UPDATE messages SET username=? WHERE user_id=?", (display_name(user), payload["userId"]))
+            elif action == "upsert_contestant":
                 effects["contestantId"] = self._upsert_contestant(payload.get("contestant"))
                 detail["id"] = effects["contestantId"]
             elif action == "import_contestants":
@@ -754,6 +818,9 @@ class VoteStore:
             self._record_request("admin", request_id, normalized, {"ok": True})
         if "banUserId" in effects:
             self.user_cache.pop(effects["banUserId"], None)
+        if "profileUserId" in effects:
+            self.user_cache.pop(effects["profileUserId"], None)
+            self.live.invalidate_names()
         self.reload()
         return {"ok": True, "state": self.state(admin=True), "replayed": False}, effects
 

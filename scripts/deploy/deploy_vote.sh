@@ -208,7 +208,7 @@ chmod -R a+rX "$RELEASE"
 if [[ -f "$DATA_DIR/vote.sqlite3" ]]; then
     log 'Taking consistent backups of the identity registry and every show database.'
     python3 - "$DATA_DIR/vote.sqlite3" "$BACKUP_DIR/vote.sqlite3" <<'PY'
-import os, pwd, sqlite3, stat, sys
+import os, pwd, shutil, sqlite3, stat, sys
 from contextlib import closing
 from pathlib import Path
 primary = Path(sys.argv[1])
@@ -249,6 +249,20 @@ if show_dir.is_symlink():
 if show_dir.exists():
     for source in sorted(show_dir.glob('*.sqlite3')):
         backup(source, destination.parent / 'shows' / source.name)
+# Poster filenames are immutable content hashes. Copy after DB snapshots so every
+# referenced upload already exists. Runtime uploads stay outside release directories.
+poster_dir = primary.parent / 'posters'
+if poster_dir.is_symlink():
+    raise SystemExit('Refusing a symlinked poster directory.')
+if poster_dir.exists():
+    output = destination.parent / 'posters'
+    output.mkdir(mode=0o700, exist_ok=True)
+    for source in poster_dir.glob('*.webp'):
+        if not stat.S_ISREG(source.lstat().st_mode):
+            raise SystemExit(f'Expected a regular poster file: {source}')
+        target = output / source.name
+        shutil.copyfile(source, target, follow_symlinks=False)
+        target.chmod(0o600)
 PY
 fi
 

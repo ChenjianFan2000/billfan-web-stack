@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#8a1711"><meta name="referrer" content="no-referrer">
+  <title>现场大屏 · 旦口喜剧</title><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/screen.css?v=4"><script type="module" src="/screen.js?v=4"></script>
+</head>
+<body>
+  <header class="screen-tools" id="screen-tools">
+    <div class="tools-title"><strong>旦口 · 现场大屏</strong><span id="screen-connection" role="status">正在连接现场…</span><a id="admin-link" href="/admin" target="_blank" rel="noopener">打开管理端 ↗</a></div>
+    <div class="local-media-setup">
+      <div class="media-intro"><span class="setup-number">01</span><div><strong>全屏前，先选择电脑里的 MV</strong><small>仅在本机读取，不上传服务器。刷新页面后需重新选择。</small></div></div>
+      <label class="tool-button upload-mv" for="local-mv">选择本机 MV / 上传入口 <span>↥</span></label>
+      <input id="local-mv" class="visually-hidden" type="file" accept="video/*,.mp4,.webm,.mov">
+      <button id="activate-media" class="tool-button" type="button">② 激活画面与声音</button>
+      <button id="enter-fullscreen" class="tool-button primary" type="button">③ 进入全屏 ↗</button>
+    </div>
+    <div class="media-status-row"><span id="local-mv-status">尚未选择 MV；投票、砸蛋和抽奖画面可直接使用。</span><button id="takeover-clock" class="tool-button" type="button" hidden>接管本机同步时钟</button><label class="screen-clock"><input id="screen-clock" type="checkbox">以本机 MV 同步手机节奏</label></div>
+    <p id="clock-help" class="clock-help">本机同步需先在此浏览器登录管理端。自动模式读取附件的节奏曲线，MV 有片头时请在后台设置同步偏移。</p>
+  </header>
+  <main class="projection" id="projection" aria-label="现场大屏">
+    <div class="projector-frame" id="projector-frame" data-scene="standby">
+      <div class="screen-masthead"><div class="screen-brand"><img src="/assets/brand-logo.jpg" alt="旦口喜剧"><span>DANKOU<br><small>COMEDY CLUB</small></span></div><div class="event-label"><i></i><span id="event-title">旦口喜剧现场</span></div></div>
+      <section id="scene-standby" class="scene standby-scene" aria-labelledby="standby-title">
+        <div class="standby-rings" aria-hidden="true"></div><span class="giant-star" aria-hidden="true">✳</span>
+        <div class="standby-copy"><p class="screen-kicker">EVERY LAUGH COUNTS.</p><h1 id="standby-title">今晚的快乐，<br><em>一起发生。</em></h1><p class="standby-note">手机准备好，好戏马上开场。</p><div class="standby-capsule"><span class="live-light"></span>笑声，正在连接</div></div>
+        <figure class="standby-mascot"><img src="/assets/mascot-jump.jpg" alt="旦口玩偶"><figcaption>小旦口已就位 <span>✦</span></figcaption></figure>
+        <div class="screen-bottom-line"><span>旦口喜剧 · 把笑声留在现场</span><span>THE STAGE IS YOURS.</span></div>
+      </section>
+      <section id="scene-performer" class="scene performer-scene" hidden aria-labelledby="screen-performer-name">
+        <img id="performer-backdrop" class="performer-backdrop" alt=""><div class="poster-glow" aria-hidden="true"></div>
+        <div class="performer-copy"><p class="screen-kicker">NOW ON STAGE</p><div class="performer-tags"><span id="screen-role">选手</span><span id="screen-number">NO. 01</span></div><h1 id="screen-performer-name"></h1><p id="screen-performer-group"></p><p id="screen-performer-instruction">把这一票，送给你的快乐。</p><span id="screen-vote-status" class="standby-capsule"></span></div>
+        <figure class="poster-frame"><img id="screen-poster" src="/assets/mascot-jump.jpg" alt="当前演员海报"><figcaption><span>LIVE PERFORMANCE</span><span>✳</span></figcaption></figure>
+        <div class="screen-bottom-line"><span>旦口喜剧 · 正在舞台上</span><span>LAUGH OUT LOUD.</span></div>
+      </section>
+      <section id="scene-result" class="scene result-scene" hidden aria-labelledby="result-name">
+        <div class="result-radiance" aria-hidden="true"></div><div id="egg-environment" class="egg-environment" aria-hidden="true"></div>
+        <div class="result-copy"><p class="screen-kicker">ALL YOUR LOVE, IN EGGS.</p><span class="result-role">导师专属 · 鸡蛋时刻</span><h1 id="result-name"></h1><div class="egg-score"><strong id="egg-count">0</strong><span>颗鸡蛋</span></div><p id="egg-level-title">喜欢你，就把快乐砸向你！</p><p id="result-waiting" hidden>票数尚未公布，等待后台揭晓。</p></div>
+        <div class="comic-performer" id="comic-performer" aria-hidden="true"><div class="performer-shadow"></div><div class="comic-leg left"></div><div class="comic-leg right"></div><div class="comic-shoe left"></div><div class="comic-shoe right"></div><div class="comic-arm left"></div><div class="comic-arm right"></div><div class="comic-body"><span>旦</span><i class="body-splat splat-one"></i><i class="body-splat splat-two"></i><i class="body-splat splat-three"></i></div><div class="comic-face"><img id="result-face" src="/assets/mascot-jump.jpg" alt=""></div><div class="comic-mic"></div><span class="comic-spark">✦</span></div>
+        <div class="screen-bottom-line"><span>谢谢你，让今晚如此好笑。</span><span>EGG-CELLENT SHOW!</span></div>
+      </section>
+      <section id="scene-raffle" class="scene raffle-scene" hidden aria-labelledby="raffle-title">
+        <div class="sea-rings" aria-hidden="true"></div><div class="raffle-heading"><p class="screen-kicker">SWIM TOWARDS YOUR LUCK</p><h1 id="raffle-title">小旦口，向前游！</h1><p id="raffle-description"></p></div>
+        <div class="raffle-timer"><strong id="raffle-seconds">—</strong><span id="raffle-timer-label">秒后揭晓</span></div>
+        <div id="swim-course" class="swim-course" aria-label="部分玩家的游动进度"></div>
+        <div class="raffle-legend"><span id="raffle-players">等待观众加入</span><span>展示部分玩家 · 向前游，幸运更近一点</span></div>
+        <div id="winner-overlay" class="winner-overlay" hidden><div class="winner-heading"><p class="screen-kicker">THE LUCK IS YOURS.</p><h2 id="winner-title">幸运，接住了！</h2><p id="winner-prize-name"></p></div><div id="winner-grid" class="winner-grid"></div><div class="winner-footer">让我们把掌声，送给这些幸运的小旦口。</div><div id="winner-confetti" class="winner-confetti" aria-hidden="true"></div></div>
+      </section>
+      <section id="scene-finale" class="scene finale-scene" hidden aria-labelledby="finale-title">
+        <canvas id="screen-stars" class="screen-stars" aria-hidden="true"></canvas><video id="local-video" class="local-video" playsinline preload="metadata" hidden></video>
+        <div id="finale-intro" class="finale-intro"><p class="screen-kicker">ONE LAST SONG. ALL OUR LAUGHS.</p><span class="finale-orbit" aria-hidden="true">✦</span><h1 id="finale-title">你就说<br><em>旦口不旦口</em></h1><p class="finale-credits">作词 / 作曲 · 范辰健</p><p class="finale-singers">演唱 · 范辰健、刘孜忆、殷铭、苏关月<br>梁悦凡、管惠文、车雨蒙、曲奕霖</p><p class="finale-wait" id="finale-wait">抬起手机，让我们成为同一片星空。</p></div>
+        <div id="media-blocked" class="media-blocked" hidden><strong id="media-blocked-title">请先选择本机 MV</strong><p id="media-blocked-copy">按 M 选择文件，或退出全屏后点击顶部“选择本机 MV”。</p><button id="resume-media" class="tool-button primary" type="button">点击继续播放</button></div>
+        <div id="media-paused" class="media-paused" hidden>已暂停 · 等待后台继续</div>
+      </section>
+      <div id="screen-notice" class="screen-notice" hidden role="status"></div>
+      <button id="exit-fullscreen" class="exit-fullscreen" type="button" title="退出全屏（Esc）">退出全屏 ↙</button>
+    </div>
+  </main>
+  <footer class="screen-help">后台切换后，本页自动跟随。快捷键：<kbd>F</kbd> 全屏 / 退出 · <kbd>M</kbd> 选择本机 MV · MV 不会上传，投影电脑请保持页面前台。</footer>
+  <noscript>请开启 JavaScript 后使用大屏。</noscript>
+</body>
+</html>

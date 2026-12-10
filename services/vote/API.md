@@ -1,7 +1,7 @@
 # 投票接口与同步契约
 
 独立进程：`uvicorn services.vote.app:app --host 127.0.0.1 --port 8020 --workers 1`。
-所有时间为 Unix 毫秒，字段采用 camelCase。写入请求必须使用 JSON。同源 Cookie 与
+时间戳为 Unix 毫秒，片尾 position 与奖种 duration 为秒，字段采用 camelCase。除 raw 图片海报上传外，写入请求使用 JSON。同源 Cookie 与
 `Authorization: Bearer <token>` 均可鉴别观众；管理员使用独立 HttpOnly Cookie。
 
 ## 观众
@@ -9,7 +9,7 @@
 - `POST /api/session`：`{tokens?: string[], fingerprint?: "64位小写hex", fingerprintVersion?: "v1", fingerprintQualified?: boolean, identityHint?: string, recoveryCode?: string}`。优先使用显式恢复码，再检查冗余 tokens 与 Cookie；全部失效时，只有独立冗余保存的 `identityHint`（此前返回的 userId）与合格指纹同时匹配，才恢复原身份；否则建立新观众。绝不凭裸指纹自动合并两位新观众。
   返回 `{token,userId,recoveryCode,restored,snapshot}`。`recoveryCode` 是高熵恢复凭证，应只保存在本机或用户自行保存的恢复链接，不发送给其他人。
 - `GET /api/snapshot`：返回下述快照。
-- `PUT /api/profile`：`{username:string}`，需观众凭证，返回 `{me}`。昵称去除首尾空白、合并连续空白后最多 20 个 Unicode 字符，空字符串恢复默认显示。昵称随观众身份持久保存，更新后以私有 `me` 事件同步到该观众的其他页面；不能指定或修改其他观众。新弹幕包含公开 `username`，保存发送时的昵称，后续改名不改写历史弹幕。未设置时显示“现场观众”，不会公开 userId。
+- `PUT /api/profile`：`{username:string}`，需观众凭证，返回 `{me}`。昵称清理空白后最多20个Unicode字符，必须符合“xxx的xxx”，不得留空。昵称跨场共享；公开弹幕、赛道与获奖展示跟随更新，原始操作保留审计。私有 `me` 含 `nicknameStatus: unset|legacy|active|rejected`、`nicknameReason`、`needsNickname`。发送弹幕和加入抽奖需 active 状态。
 - `PUT /api/votes/{contestantId}`：`{voted:boolean,epoch:number,requestId:string}`；每次操作生成新的 requestId，网络重试沿用同一个。返回 `{voted,contestantId,me,revision,replayed?}`。
 - `POST /api/messages`：`{text:string,requestId:string}`；返回 `{message,replayed?}`。
 - `GET /api/events`：SSE，可使用带 Bearer 的 fetch 流式读取。每次连接先发送 `snapshot`，随后按需发送 `state`、`counts`、`messages` (`{messages:[...]}`)、`message_deleted` (`{id}`)、`me`、`heartbeat` (`{serverTime}`)。`resync` 表示慢客户端或凭证过期，重新建立会话/快照和连接。断线期间以重新取得的快照为准，不重放所有历史弹幕。
@@ -41,7 +41,7 @@
 客户端仅对同 streamId、同 revision、更新 serverTime 的计数增量生效；否则等待完整状态或重连。
 开票、锁票、切换和公布等所有管理操作立即推送完整状态，不能被旧快照覆盖。
 锁票最终由事务内的状态与 epoch 裁决，网页的显示时间不能作为成功依据。
-切换选手默认不锁上一位，所有 `voting=open` 的选手均可继续修改。
+切换选手默认不锁上一位，投票模式下所有 `voting=open` 的普通选手均可继续修改。导师仅在当前上台时可以送出鸡蛋，送达后不可撤回。待机、抽奖、片尾曲和结果模式均拒绝新投票。
 
 ## 管理员
 
@@ -54,7 +54,7 @@
 
 | action | 参数 |
 | --- | --- |
-| `upsert_contestant` | `contestant:{id?:string,name,group,order?:number}` |
+| `upsert_contestant` | `contestant:{id?:string,name,group,order?:number,role?:"contestant"|"mentor",posterUrl?:string,posterFace?:{x,y,scale}}` |
 | `import_contestants` | `contestants:[{name,group,order?:number}]`，只追加 |
 | `remove_contestant` | `contestantId`，只允许无投票/调整记录、非当前的选手 |
 | `select` | `contestantId`，可加 `lockPrevious:true`；上一位标记已演出 |
@@ -106,3 +106,83 @@
 主页客户端请求附加 entry=root&show=<已解析场次>。首页已切换时，过期场次的观众请求返回 409 show_changed，error.activeSlug 为新场次；SSE 推送 show_changed 并结束旧主页流。固定入口附 entry=direct，保持原场次。管理端流推送 catalog 事件同步目录，各场内 state 和 admin_state 附 show:{slug,title,url}。管理员快照另含 analytics:{audienceCount,currentStageNewAudience,currentStageId}，前台只公开所选场次的公开内容。
 
 导出原始字段采用 SQLite 的 snake_case；时间为 UTC Unix 毫秒。stage_windows/stage_summary 记录每个前台停留区间，actor_summary 汇总重复上台；新入场仅计首次本场持久身份且 source=observed。legacy_unknown 的旧身份不计入新增；升级前历史不可回溯。vote_timing 区分实际投票目标与当时的前台 stage_id，网络和指纹只有 HMAC 聚合。详见 README 的口径说明和每份 manifest 的起始时间及注意事项。
+
+## 现场互动扩展
+
+以下端点同样接受 `?show=<slug>&entry=root|direct`。默认沿用观众或管理员的既有身份。除标注公开的接口外，不能匿名调用。
+
+| 方法及路径 | 请求 / 响应 |
+| --- | --- |
+| `GET /api/clock`（公开） | 仅 `{serverTime,revision,streamId,mode,activeSlug}`；供时间估计和轻量轮询，不创建观众、不返回名单 |
+| `POST /api/live/raffle/join` | `{roundId}` → `{raffle,me:{roundId,joined,progress,sequence},revision,streamId,serverTime}`；重复加入不会重置进度 |
+| `PUT /api/live/raffle/progress` | `{roundId,sequence:int>=1,progress:int>=0}` → `{me:{roundId,joined,progress,sequence},endsAt,revision,streamId,serverTime}` |
+| `GET /api/live/raffle/state` | 读取当前公共抽奖状态和个人进度，不自动加入 |
+| `GET /api/admin/audience` | `offset`、`limit`（1–200）、`q`、`active`；后台分页昵称与在线名单 |
+| `GET /api/admin/raffle/players` | `{roundId,activePlayers:[{id,username,progress,active,lastSeenAt}],selectedUserIds,serverTime,revision,streamId}` |
+| `POST /api/admin/posters` | 原始 JPEG/PNG/WebP 字节及对应 Content-Type，最大 3 MiB；返回服务器生成的 `posterUrl`、宽高及字节数 |
+| `GET /media/posters/<hash>.webp`（公开） | 已重编码的不可变海报，散列文件名，长期缓存 |
+| `POST /api/admin/finale/clock-claim` | `{sourceId,takeover?:false,release?:false}`；10秒时钟占用，接管/释放均记录审计 |
+| `POST /api/admin/finale/clock` | `{sourceId,revision:finale.revision,position:秒,playing:boolean,ended?:boolean}`；旧控制版本返回409，不递增控制版本 |
+
+`progress` 是累计有效前进次数，不是百分比。只有同一轮次且递增序列可更新；相同序列/相同内容重试返回已确认状态，相同序列不同内容返回409。客户端用 `me.raffle.sequence` 合并，不能只比较 `me.version`，因为进度不逐次写入用户版本。
+
+每次进度提交至少间隔700ms，服务器累计上限为自加入以来每秒6步加初始6步余量。服务器按自身结束时间关闭入口；不得把本地预测进度当作最终结果。抽奖进行中在内存接收进度，约3秒批量checkpoint，最终开奖事务落盘。
+
+### 新管理 action
+
+仍调用 `POST /api/admin/action`，都携带 `expectedRevision` 和 `requestId`：
+
+| action | 参数 |
+| --- | --- |
+| `nickname_review` | `userId,decision:"approve"|"reject",reason?:string`；退回需理由 |
+| `live_mode` | `mode:"vote"|"standby"|"mentor_result"|"raffle"|"finale"`；导师结果额外 `contestantId`，要求导师已锁票且已公布 |
+| `live_settings` | `eggThresholds:int[]`，1–8个正整数，严格递增 |
+| `raffle_prize` | `prize:{id?,name,description,duration:10..600,winnerCount:1..50,weights:[{minProgress,weight}]}` |
+| `raffle_delete_prize` | `prizeId`；不能删除进行中的奖种 |
+| `raffle_start` | `prizeId`；创建新轮并切入抽奖，不能重开尚未结束的轮次 |
+| `raffle_select` | `userIds:string[]`；完整替换指定名单；新增者需活跃，已指定者可保留；人数不超过奖项名额 |
+| `raffle_finish` | 无，提前结算；自然到时由服务器结算 |
+| `finale_settings` | `settings:{bpm?,rhythm?,hue?,saturation?,density?,speed?,auto?,offsetMs?}` |
+| `finale_transport` | `command:"play"|"pause"|"seek"|"reset",position?:秒`；seek必填position |
+
+概率权重必须为正且不随进度下降，第一档 `minProgress=0`，最多12档。开奖先保留已指定者，再按权重随机抽取剩余名额且不重复。普通接口不返回指定名单。历史轮次/奖种快照/最终名单可从完整导出取得。
+
+片尾参数范围：BPM 40–240，rhythm 为 `straight|half|double|swing`，hue 0–360，saturation 0–100，density 10–180，speed 0.1–4，offsetMs −60000–60000。
+
+### live 状态与增量事件
+
+普通与管理员状态均包含：
+
+```json
+{
+  "live": {
+    "mode": "vote",
+    "resultContestantId": null,
+    "eggThresholds": [10,30,60],
+    "prizes": [],
+    "raffle": null,
+    "finale": {
+      "bpm": 140.95, "rhythm": "straight", "hue": 225,
+      "saturation": 78, "density": 70, "speed": 1,
+      "auto": true, "offsetMs": 0,
+      "playing": false, "requestedPlaying": false,
+      "position": 0, "startedAt": 0, "revision": 0,
+      "clockSource": "server", "screenSeenAt": 0, "clockStale": false
+    }
+  }
+}
+```
+
+`raffle` 非空时包含 `id/roundId,prizeId,prize,status,startedAt,endsAt,participants,peers,winners,finishedAt`。`peers` 最多12人；`winners` 仅结束后出现。管理员版本额外 `selectedUserIds`，完整参赛名单独立获取，不放入公共状态。
+
+新增SSE：
+
+- `raffle`：约1秒一次，`{roundId,participants,peers,status,endsAt,serverTime,revision,streamId}`。
+- `raffle_admin`：仅后台，约3秒一次，与后台完整参赛名单接口相同。
+- `finale_clock`：有时钟报告时最多约2秒一次，`{finale,serverTime,revision,streamId}`。
+
+客户端先验证 `streamId` 和场次控制 `revision`，再验证轮次或 `finale.revision`，最后检查采样时间。旧快照不能覆盖更晚的进度或媒体时间。模式变化继续通过立即发送的 `state/admin_state` 通知。
+
+`finale.position` 是 `startedAt` 时刻的位置；播放时加 `(服务器当前时间-startedAt)/1000`。`requestedPlaying` 是后台的播放意图，`playing` 是视频实际可用状态：视频缓冲会令 playing=false，但不撤销后台播放意图。大屏恢复后可继续播放并报告新的有效时钟，避免缓冲导致循环暂停。大屏失联8秒后冻结，明确释放时恢复服务器时钟。移动端不下载视频或原始音频。
+
+操作说明、部署要求及本机测试范围见 [LIVE_SHOW.md](LIVE_SHOW.md)。

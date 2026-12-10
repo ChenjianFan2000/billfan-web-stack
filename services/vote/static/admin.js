@@ -1,8 +1,10 @@
 import {VoteClient} from './api.js?v=4';
-import {$,$$,node,button,toast,timeText,dateText,voteStatus,showStatus,errorMessage,setupModals,openModal,closeModal,renderConnection} from './ui.js?v=4';
+import {$,$$,node,button,toast,timeText,dateText,voteStatus,showStatus,errorMessage,setupModals,openModal,closeModal,renderConnection} from './ui.js?v=5';
+import {initAdminLive} from './admin-live.js?v=5';
 
 const client=new VoteClient(true);
 let busy=false, selected=new Set(), activeTab='lineup', confirmedAction=null;
+let liveControls,posterBusy=false,posterFile=null,posterUrl='',posterObjectUrl='',posterGeneration=0;
 let contestantSignature='', messageSignature='', auditSignature='', optionsSignature='';
 let authAttempt=0;
 let showCatalog=null, showBusy=false, catalogLoading=false;
@@ -10,10 +12,10 @@ setupModals();
 const contestants=()=>client.state?.contestants||[];
 const getContestant=id=>contestants().find(c=>c.id===id);
 const current=()=>getContestant(client.state?.currentId);
-const actionNames={upsert_contestant:'保存选手',import_contestants:'批量导入',remove_contestant:'删除选手',select:'切换当前选手',open:'开启投票',lock:'锁定投票',lock_all:'全部锁票',set_status:'修改演出状态',publish:'调整票数展示',adjust:'调整票数',message:'管理员弹幕',delete_message:'删除弹幕',ban:'调整发言权限',settings:'修改活动设置'};
+const actionNames={upsert_contestant:'保存选手',import_contestants:'批量导入',remove_contestant:'删除选手',select:'切换当前选手',open:'开启投票',lock:'锁定投票',lock_all:'全部锁票',set_status:'修改演出状态',publish:'调整票数展示',adjust:'调整票数',message:'管理员弹幕',delete_message:'删除弹幕',ban:'调整发言权限',settings:'修改活动设置',live_mode:'切换全场画面',live_settings:'设置鸡蛋画面梯度',nickname_review:'审核观众昵称',raffle_prize:'保存抽奖奖种',raffle_delete_prize:'删除奖种',raffle_start:'开始游泳抽奖',raffle_select:'指定获奖名单',raffle_finish:'结束抽奖',finale_settings:'调整片尾曲星空',finale_transport:'控制片尾曲播放'};
 
 function updateBusy(){
-  $('#show-select').disabled=busy||showBusy;
+  $('#show-select').disabled=busy||showBusy||posterBusy;
   if($('#activate-show'))$('#activate-show').disabled=busy||showBusy||!client.live||!showCatalog;
   if($('#create-show-submit'))$('#create-show-submit').disabled=busy||showBusy||!client.live;
   const c=current();
@@ -23,7 +25,10 @@ function updateBusy(){
   $('#lock-voting').textContent=c?.voting==='locked'?'本轮已锁票':'立即锁票';
   $('#switch-submit').disabled=busy||showBusy||!client.live||!contestants().length;
   $$('.admin-panel button:not([data-local]),.modal form button[type="submit"]').forEach(b=>b.disabled=busy||showBusy||!client.live);
-  $('#add-contestant').disabled=busy;$('#import-contestants').disabled=busy;
+  $('#add-contestant').disabled=busy||posterBusy;$('#import-contestants').disabled=busy||posterBusy;
+  $('#contestant-form button[type="submit"]').disabled=busy||showBusy||posterBusy||!client.live;
+  $$('#contestant-form input,#contestant-form select,#contestant-form button[data-local]').forEach(input=>input.disabled=posterBusy);
+  liveControls?.setBusy(busy||showBusy||posterBusy);
 }
 async function act(action,values={},success='操作已同步到现场'){
   if(busy||showBusy)return false;
@@ -66,7 +71,7 @@ function renderHeader(){
   $('#event-title').textContent=state.title;document.title='现场控制台 · '+state.title;
   const c=current();
   $('#admin-current-name').textContent=c?.name||'尚未选择选手';
-  $('#admin-current-group').textContent=c?((c.group?c.group+' · ':'')+'第 '+(c.order+1)+' 位'):'先导入选手，再选择当前选手';
+  $('#admin-current-group').textContent=c?((c.role==='mentor'?'导师 · ':c.role==='contestant'?'选手 · ':'')+(c.group?c.group+' · ':'')+'第 '+(c.order+1)+' 位'):'先导入选手，再选择当前选手';
   $('#admin-current-state').textContent=voteStatus(c);
   $('#admin-current-state').className='badge '+(c?.voting||'pending');
   $('#stat-contestants').textContent=contestants().length;
@@ -91,13 +96,15 @@ function renderContestants(force=false){
     checkbox.setAttribute('aria-label','选择 '+c.name);
     checkbox.addEventListener('change',()=>{if(checkbox.checked)selected.add(c.id);else selected.delete(c.id);renderContestants(true);});
     const info=node('div'),title=node('h3','',String(c.order+1).padStart(2,'0')+' · '+c.name);
+    if(c.posterUrl){const poster=node('img','admin-poster-thumb');poster.src=c.posterUrl;poster.alt=c.name+'的海报';poster.loading='lazy';info.append(poster);}
+    if(c.role==='mentor')title.append(node('span','badge open','导师'));else if(c.role==='contestant')title.append(node('span','badge pending','选手'));
     if(c.id===client.state.currentId)title.append(node('span','badge current','当前'));
     info.append(title,node('p','',(c.group||'未分组')+' · '+showStatus(c)+' · '+voteStatus(c)+' · '+(c.published?'已公布票数':'票数隐藏')));
     const actions=node('div','admin-row-actions');
     actions.append(button('编辑','button compact',()=>editContestant(c)));
     if(c.id!==client.state.currentId)actions.append(button('设为当前','button compact',()=>act('select',{contestantId:c.id,lockPrevious:$('#lock-previous').checked},'已切换到 '+c.name)));
     actions.append(button(c.voting==='open'?'锁票':c.voting==='locked'?'重开':'开票','button compact'+(c.voting==='open'?' danger':''),()=>{
-      if(c.voting==='locked')confirm('重新开启 '+c.name+' 的投票？','重新开票后，观众可以继续投票或取消之前的投票。',()=>act('open',{contestantId:c.id},'已重新开票'));
+      if(c.voting==='locked')confirm('重新开启 '+c.name+' 的投票？',c.role==='mentor'?'重新开票后，未投的观众可以继续砸蛋；已投的鸡蛋仍不可撤回。':'重新开票后，观众可以继续投票或取消之前的投票。',()=>act('open',{contestantId:c.id},'已重新开票'));
       else act(c.voting==='open'?'lock':'open',{contestantId:c.id},c.voting==='open'?'已锁票，服务器已停止接受更改':'已开启投票');
     }));
     actions.append(button(c.status==='performed'?'标记待上场':'标记已演出','button compact',()=>act('set_status',{contestantId:c.id,status:c.status==='performed'?'upcoming':'performed'},'演出状态已更新')));
@@ -156,6 +163,13 @@ function auditDescription(item){
   if(item.action==='settings')return d.title||'';
   if(item.action==='set_status')return name+' · '+showStatus({status:d.status});
   if(item.action==='delete_message')return '已移除弹幕 '+(d.messageId||'');
+  if(item.action==='nickname_review')return '观众 '+String(d.userId||'').slice(-8)+' · '+(d.decision==='reject'?'退回':'通过')+(d.reason?' · '+d.reason:'');
+  if(item.action==='raffle_select')return '指定 '+(d.userIds?.length||0)+' 位获奖者 · '+(d.userIds||[]).map(id=>String(id).slice(-8)).join('、');
+  if(item.action==='raffle_prize')return (d.prize?.name||'奖种')+' · '+(d.prize?.duration||'')+' 秒';
+  if(item.action==='live_mode')return ({vote:'投票 / 砸蛋',standby:'待机',mentor_result:'导师谢幕',raffle:'抽奖',finale:'片尾曲'})[d.mode]||d.mode;
+  if(item.action==='live_settings')return '画面升级梯度：'+(d.eggThresholds||[]).join('、');
+  if(item.action==='finale_transport')return ({play:'播放',pause:'暂停',seek:'跳转',reset:'回到开头'})[d.command]+(d.position!==undefined?' · '+d.position+' 秒':'');
+  if(item.action==='finale_settings')return d.settings?.auto?'自动节奏与情绪':'手动星空 · '+(d.settings?.bpm||'')+' BPM';
   return name||'已同步到现场';
 }
 function renderAudit(){
@@ -164,7 +178,7 @@ function renderAudit(){
   if(!audit.length){list.append(node('li','muted','还没有管理操作记录。'));return;}
   for(const item of audit){const li=node('li');li.append(node('strong','',actionNames[item.action]||item.action),node('time','',dateText(item.createdAt)),node('p','',auditDescription(item)));list.append(li);}
 }
-function render(){renderHeader();renderContestants();renderAdjust();renderMessages();renderAudit();renderShows();}
+function render(){renderHeader();renderContestants();renderAdjust();renderMessages();renderAudit();renderShows();liveControls?.render();}
 function renderShows(){
   const state=client.state;if(!state)return;
   if(!showCatalog&&!catalogLoading)loadShows();
@@ -214,7 +228,7 @@ async function loadShows(){
 }
 client.addEventListener('catalog',event=>{showCatalog=event.detail;renderShows();});
 $('#show-select').addEventListener('change',async()=>{
-  if(busy||showBusy)return;
+  if(busy||showBusy||posterBusy)return;
   showBusy=true;updateBusy();
   try{
     selected.clear();contestantSignature='';messageSignature='';auditSignature='';optionsSignature='';closeModal();
@@ -225,7 +239,7 @@ $('#show-select').addEventListener('change',async()=>{
   finally{showBusy=false;updateBusy();}
 });
 async function manageShow(action,values){
-  if(showBusy||busy||!showCatalog)return;
+  if(showBusy||busy||posterBusy||!showCatalog)return;
   showBusy=true;updateBusy();
   try{
     showCatalog=await client.api('/api/admin/shows',{method:'POST',body:JSON.stringify({action,...values,expectedRevision:showCatalog.revision,requestId:crypto.randomUUID()})});
@@ -253,7 +267,7 @@ $$('[data-tab]').forEach(tab=>tab.addEventListener('click',()=>{
   $$('[data-tab]').forEach(other=>{other.classList.toggle('active',other===tab);other.setAttribute('aria-pressed',String(other===tab));});
   $$('.admin-panel').forEach(panel=>panel.hidden=panel.id!=='panel-'+activeTab);
 }));
-$('#open-voting').addEventListener('click',()=>{const c=current();if(!c)return;if(c.voting==='locked')confirm('重新开放本轮投票？','观众将可以修改这位选手的投票，已保存的票不会清空。',()=>act('open',{contestantId:c.id},'本轮已重新开票'));else act('open',{contestantId:c.id},'本轮已开票');});
+$('#open-voting').addEventListener('click',()=>{const c=current();if(!c)return;if(c.voting==='locked')confirm('重新开放本轮投票？',c.role==='mentor'?'未投的观众将可以继续砸蛋，已投鸡蛋不可撤回。':'观众将可以修改这位选手的投票，已保存的票不会清空。',()=>act('open',{contestantId:c.id},'本轮已重新开票'));else act('open',{contestantId:c.id},'本轮已开票');});
 $('#lock-voting').addEventListener('click',()=>{const c=current();if(c)act('lock',{contestantId:c.id},'本轮已锁票，服务器已停止接受更改');});
 $('#switch-form').addEventListener('submit',event=>{event.preventDefault();const id=$('#switch-contestant').value;if(id)act('select',{contestantId:id,lockPrevious:$('#lock-previous').checked},'当前选手已切换；请按需要开启投票');});
 $('#select-all').addEventListener('change',event=>{selected=event.target.checked?new Set(contestants().map(c=>c.id)):new Set();renderContestants(true);});
@@ -264,18 +278,69 @@ async function publish(visible){
 $('#publish-selected').addEventListener('click',()=>publish(true));
 $('#hide-selected').addEventListener('click',()=>publish(false));
 $('#lock-all').addEventListener('click',()=>confirm('锁定全部正在进行的投票？','所有已开票选手将立即停止接受投票和取消。未开票的选手保持未开票。',()=>act('lock_all',{},'所有开票中的选手已锁票')));
+function renderPosterPreview(){
+  const source=posterObjectUrl||posterUrl;
+  $('#contestant-poster-preview-wrap').hidden=!source;
+  $('#contestant-poster-preview').src=source||'';$('#contestant-face-preview').src=source||'';
+  const wrap=$('#contestant-poster-preview-wrap');
+  wrap.style.setProperty('--face-x',$('#contestant-face-x').value+'%');
+  wrap.style.setProperty('--face-y',$('#contestant-face-y').value+'%');
+  wrap.style.setProperty('--face-scale',$('#contestant-face-scale').value);
+}
+function clearPosterObjectUrl(){if(posterObjectUrl){URL.revokeObjectURL(posterObjectUrl);posterObjectUrl='';}}
 function editContestant(c=null){
-  $('#contestant-dialog-title').textContent=c?'编辑选手':'添加选手';
+  ++posterGeneration;clearPosterObjectUrl();posterFile=null;posterUrl=c?.posterUrl||'';
+  $('#contestant-dialog-title').textContent=c?'编辑演员':'添加演员';
   $('#contestant-id').value=c?.id||'';$('#contestant-name').value=c?.name||'';$('#contestant-group').value=c?.group||'';
   $('#contestant-order').value=c?c.order+1:Math.max(0,...contestants().map(x=>x.order+1))+1;
-  openModal($('#contestant-dialog'));
+  $('#contestant-role').value=c?.role||'contestant';$('#contestant-poster').value='';
+  $('#contestant-face-x').value=c?.posterFace?.x??50;$('#contestant-face-y').value=c?.posterFace?.y??30;$('#contestant-face-scale').value=c?.posterFace?.scale??1.5;
+  $('#contestant-upload-status').textContent='';renderPosterPreview();openModal($('#contestant-dialog'));
 }
 $('#add-contestant').addEventListener('click',()=>editContestant());
+['x','y','scale'].forEach(key=>$('#contestant-face-'+key).addEventListener('input',renderPosterPreview));
+$('#remove-contestant-poster').addEventListener('click',()=>{++posterGeneration;clearPosterObjectUrl();posterFile=null;posterUrl='';$('#contestant-poster').value='';renderPosterPreview();});
+$('#contestant-poster').addEventListener('change',()=>{
+  const file=$('#contestant-poster').files?.[0];if(!file)return;
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>25*1024*1024){toast('请选择不超过 25 MB 的 JPG、PNG 或 WebP 图片。');$('#contestant-poster').value='';return;}
+  ++posterGeneration;clearPosterObjectUrl();posterFile=file;posterObjectUrl=URL.createObjectURL(file);renderPosterPreview();
+  $('#contestant-upload-status').textContent='已选择海报，保存演员时会压缩并上传。';
+});
+async function compressPoster(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error('图片无法解码，请换一张 JPG、PNG 或 WebP。'));img.src=url;});
+    if(!img.naturalWidth||!img.naturalHeight)throw new Error('图片尺寸无效。');
+    const ratio=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));
+    const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));
+    const ctx=canvas.getContext('2d');if(!ctx)throw new Error('当前浏览器无法处理海报，请使用电脑浏览器。');
+    ctx.fillStyle='#fffaf3';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.86));
+    if(!blob||blob.size>3*1024*1024)throw new Error('压缩后的海报仍超过 3 MB，请缩小图片后重试。');return blob;
+  }finally{URL.revokeObjectURL(url);}
+}
+async function uploadPoster(file){
+  const data=await compressPoster(file),controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),30000);
+  try{
+    const response=await fetch(client.endpoint('/api/admin/posters'),{method:'POST',credentials:'same-origin',headers:{'Content-Type':data.type,'Accept':'application/json'},body:data,signal:controller.signal});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(result.error?.message||'海报上传失败，请稍后重试。');
+    if(!result.url||typeof result.url!=='string')throw new Error('海报已上传但未收到地址，请重新同步后检查。');return result.url;
+  }finally{clearTimeout(timeout);}
+}
 $('#contestant-form').addEventListener('submit',async event=>{
-  event.preventDefault();
-  const value={name:$('#contestant-name').value.trim(),group:$('#contestant-group').value.trim(),order:Number($('#contestant-order').value)-1};
+  event.preventDefault();if(busy||showBusy||posterBusy||!client.live)return;
+  const generation=posterGeneration;
+  const value={name:$('#contestant-name').value.trim(),group:$('#contestant-group').value.trim(),order:Number($('#contestant-order').value)-1,role:$('#contestant-role').value,posterFace:{x:Number($('#contestant-face-x').value),y:Number($('#contestant-face-y').value),scale:Number($('#contestant-face-scale').value)}};
   if($('#contestant-id').value)value.id=$('#contestant-id').value;
-  if(await act('upsert_contestant',{contestant:value},'选手信息已保存'))closeModal();
+  if(posterFile){
+    posterBusy=true;updateBusy();$('#contestant-upload-status').textContent='正在压缩并上传海报…';
+    try{const url=await uploadPoster(posterFile);if(generation!==posterGeneration)return;posterUrl=url;posterFile=null;$('#contestant-upload-status').textContent='海报已上传，正在保存演员信息…';}
+    catch(error){$('#contestant-upload-status').textContent=errorMessage(error);toast(errorMessage(error));return;}
+    finally{posterBusy=false;updateBusy();}
+  }
+  value.posterUrl=posterUrl;
+  if(await act('upsert_contestant',{contestant:value},'演员信息已保存')){closeModal();clearPosterObjectUrl();}
 });
 $('#import-contestants').addEventListener('click',()=>openModal($('#import-dialog')));
 $('#import-form').addEventListener('submit',async event=>{
@@ -345,6 +410,7 @@ async function autoLogin(){
   try{client.stopped=false;await client.start();if(attempt===authAttempt)showAdmin();}
   catch(error){if(attempt===authAttempt)showLogin(error.status===401?'':errorMessage(error));}
 }
+liveControls=initAdminLive(client,{act,confirm});
 let key=new URLSearchParams(location.hash.slice(1)).get('key')||new URLSearchParams(location.search).get('key')||'';
 if(location.hash||location.search)history.replaceState(null,'',location.pathname);
 if(key){const password=key;key='';login(password);}

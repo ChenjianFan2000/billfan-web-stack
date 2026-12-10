@@ -7,7 +7,7 @@ globalThis.document=new EventTarget();
 document.hidden=false;
 globalThis.window=new EventTarget();
 // The test fixture shares browser targets across isolated client instances.
-setMaxListeners(32, document, window);
+setMaxListeners(64, document, window);
 window.crypto=webcrypto;
 globalThis.BroadcastChannel=class {postMessage(){} close(){}};
 Object.defineProperty(globalThis,'navigator',{value:{onLine:true},configurable:true});
@@ -176,5 +176,63 @@ test('late response from a previous show is discarded',async()=>{
     finish({ok:true,json:async()=>snapshot()});
     await assert.rejects(request,{name:'AbortError'});
   }finally{globalThis.fetch=original;}
+});
+
+test('raffle samples are bounded to the current stream/control round and never rewind',()=>{
+  const c=makeClient();c.accept({...c.state,live:{mode:'raffle',raffle:{id:'r',peers:[],participants:0}}});
+  const sample={streamId:'server-a',revision:1,serverTime:1500,roundId:'r',participants:200,peers:[{id:'p',progress:12}]};
+  c.consume('raffle',sample);assert.equal(c.state.live.raffle.participants,200);
+  for(const old of [{streamId:'other'}, {revision:0}, {roundId:'old'}, {serverTime:1400}]) c.consume('raffle',{...sample,...old,participants:1});
+  assert.equal(c.state.live.raffle.participants,200);
+  c.accept(snapshot({serverTime:1200,live:{mode:'raffle',raffle:{id:'r',participants:3,peers:[]}}}));
+  assert.equal(c.state.live.raffle.participants,200);
+});
+
+test('late personal events cannot remove joined/progress in the current raffle round',()=>{
+  const c=makeClient();c.accept({...c.state,live:{mode:'raffle',raffle:{id:'r'}},me:{...c.state.me,raffle:{roundId:'r',joined:true,sequence:4,progress:15}}});
+  c.consume('me',{...c.state.me,version:2,raffle:{roundId:'old',joined:true,sequence:99,progress:100}});
+  assert.equal(c.state.me.raffle.roundId,'r');assert.equal(c.state.me.raffle.progress,15);
+  c.acceptRaffleMe({roundId:'r',joined:true,sequence:3,progress:1});assert.equal(c.state.me.raffle.progress,15);
+});
+
+test('latest media clock survives delayed snapshots and older screen reports',()=>{
+  const c=makeClient();c.accept({...c.state,live:{mode:'finale',finale:{revision:7,position:0,startedAt:1000,playing:true}}});
+  c.consume('finale_clock',{streamId:'server-a',revision:1,serverTime:3000,finale:{revision:7,position:2,startedAt:3000,playing:true}});
+  c.accept(snapshot({serverTime:1500,live:{mode:'finale',finale:{revision:7,position:0,startedAt:1000,playing:true}}}));
+  assert.equal(c.state.live.finale.position,2);
+  c.consume('finale_clock',{streamId:'server-a',revision:1,serverTime:4000,finale:{revision:6,position:1}});
+  assert.equal(c.state.live.finale.revision,7);
+});
+
+test('inactive live modes and irrevocable mentor votes never send cancellation writes',async()=>{
+  const c=makeClient();let calls=0;c.api=async()=>{calls++;return {};};
+  c.accept({...c.state,live:{mode:'finale'}});assert.equal(await c.vote(c.state.contestants[0],true),false);
+  c.accept({...c.state,live:{mode:'vote'}});
+  assert.equal(await c.vote({...c.state.contestants[0],role:'mentor'},false),false);
+  assert.equal(calls,0);
+});
+
+test('clock offset uses request midpoint and prefers less delayed samples',()=>{
+  const c=makeClient();c.measureClock(1200,1000,1100);assert.equal(c.serverOffset,150);
+  c.measureClock(2100,1400,2400);assert.equal(c.serverOffset,150);
+  c.measureClock(2700,2500,2540);assert.equal(c.serverOffset,180);
+});
+
+test('a late progress acknowledgement for a replaced identity is ignored',async()=>{
+  const c=makeClient();c.accept({...c.state,live:{mode:'raffle',raffle:{id:'r'}}});let finish;
+  c.api=()=>new Promise(resolve=>finish=resolve);
+  const request=c.raffleProgress({roundId:'r',sequence:1,progress:1});
+  ++c.identityEpoch;c.state=null;c.accept(snapshot({me:{id:'other',votes:[],version:1},live:{mode:'raffle',raffle:{id:'r'}}}));
+  finish({me:{roundId:'r',joined:true,progress:1,sequence:1}});
+  assert.equal(await request,null);assert.equal(c.state.me.raffle,undefined);
+});
+
+test('compatibility polling discovers short rounds from a tiny revision probe',()=>{
+  const c=makeClient(), pulse={revision:1,streamId:'server-a',mode:'vote'};
+  assert.equal(c.pollNeedsSnapshot(pulse,Date.now()),false);
+  assert.equal(c.pollNeedsSnapshot({...pulse,revision:2,mode:'raffle'},Date.now()),true);
+  assert.equal(c.pollNeedsSnapshot({...pulse,mode:'finale'},Date.now()),true);
+  assert.equal(c.pollNeedsSnapshot(pulse,Date.now()-15000),true);
+  assert.equal(c.pollNeedsSnapshot({...pulse,streamId:'restart'},Date.now()),true);
 });
 
