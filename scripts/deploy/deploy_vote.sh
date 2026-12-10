@@ -179,7 +179,7 @@ for line in p.read_text().splitlines():
         key, sep, value = line.partition('=')
         if sep:
             settings[key.strip()] = value.strip().strip('"').strip("'")
-for key, minimum in [('VOTE_ADMIN_PASSWORD', 16), ('VOTE_SECRET_KEY', 32)]:
+for key, minimum in [('VOTE_ADMIN_PASSWORD', 6), ('VOTE_SECRET_KEY', 32)]:
     value = settings.get(key, '')
     if len(value) < minimum or 'REPLACE_' in value or '\n' in value:
         raise SystemExit(f'{key} is missing or still a placeholder in {p}; update it locally.')
@@ -206,33 +206,49 @@ chmod -R a+rX "$RELEASE"
 
 # SQLite's online backup API includes committed WAL contents in a consistent copy.
 if [[ -f "$DATA_DIR/vote.sqlite3" ]]; then
-    log 'Taking a consistent database backup before updating.'
+    log 'Taking consistent backups of the identity registry and every show database.'
     python3 - "$DATA_DIR/vote.sqlite3" "$BACKUP_DIR/vote.sqlite3" <<'PY'
 import os, pwd, sqlite3, stat, sys
 from contextlib import closing
 from pathlib import Path
-source = Path(sys.argv[1])
+primary = Path(sys.argv[1])
+destination = Path(sys.argv[2])
 owner = pwd.getpwnam('dankou-vote')
-state_paths = [Path(str(source) + suffix) for suffix in ('', '-wal', '-shm', '.lock')]
-for path in state_paths:
-    if path.exists() or path.is_symlink():
-        if not stat.S_ISREG(path.lstat().st_mode):
-            raise SystemExit(f'Expected a regular database state file: {path}')
-try:
-    with closing(sqlite3.connect(f'file:{source}?mode=ro', uri=True, timeout=30)) as src:
-        with closing(sqlite3.connect(sys.argv[2])) as dst:
-            src.backup(dst)
-finally:
-    # A root read-only WAL connection can still create -wal/-shm sidecars.
-    # Keep them usable by the dedicated account, including after a failed backup.
+
+def backup(source, target):
+    state_paths = [Path(str(source) + suffix) for suffix in ('', '-wal', '-shm', '.lock')]
     for path in state_paths:
-        try:
-            current = path.lstat()
-        except FileNotFoundError:
-            continue
-        if not stat.S_ISREG(current.st_mode):
-            raise SystemExit(f'Unexpected database state path: {path}')
-        os.chown(path, owner.pw_uid, owner.pw_gid, follow_symlinks=False)
+        if path.exists() or path.is_symlink():
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise SystemExit(f'Expected a regular database state file: {path}')
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        with closing(sqlite3.connect(f'file:{source}?mode=ro', uri=True, timeout=30)) as src:
+            with closing(sqlite3.connect(str(target))) as dst:
+                src.backup(dst)
+                if dst.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
+                    raise SystemExit(f'Database backup failed integrity check: {target}')
+        target.chmod(0o600)
+    finally:
+        # Read-only WAL connections may create sidecars; preserve service ownership.
+        for path in state_paths:
+            try:
+                current = path.lstat()
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISREG(current.st_mode):
+                raise SystemExit(f'Unexpected database state path: {path}')
+            os.chown(path, owner.pw_uid, owner.pw_gid, follow_symlinks=False)
+
+# Back up the registry first, then enumerate shows. New shows created meanwhile
+# cannot leave the backed-up registry referring to an omitted show database.
+backup(primary, destination)
+show_dir = primary.parent / 'shows'
+if show_dir.is_symlink():
+    raise SystemExit('Refusing a symlinked show database directory.')
+if show_dir.exists():
+    for source in sorted(show_dir.glob('*.sqlite3')):
+        backup(source, destination.parent / 'shows' / source.name)
 PY
 fi
 
@@ -277,8 +293,17 @@ CONFIG_CHANGED=1
 install -m 0644 "$SOURCE_ROOT/deploy/nginx/vote.billfan.cn.conf" "$NGINX_FILE"
 nginx -t
 systemctl reload nginx
-# --resolve verifies this host, certificate, vhost, static pages, and reverse proxy.
-curl --fail --silent --show-error --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/health" | python3 -c 'import json,sys; value=json.load(sys.stdin); sys.exit(0 if value.get("ok") is True and value.get("service")=="dankou-vote" else 1)'
+# nginx reload acknowledges the signal before new workers accept connections.
+# Wait for the new TLS vhost while still validating its certificate and API.
+https_ready=0
+for attempt in $(seq 1 30); do
+    if curl --fail --silent --max-time 3 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/health" | python3 -c 'import json,sys; value=json.load(sys.stdin); sys.exit(0 if value.get("ok") is True and value.get("service")=="dankou-vote" else 1)' 2>/dev/null; then
+        https_ready=1
+        break
+    fi
+    sleep 0.5
+done
+((https_ready)) || fail 'The HTTPS vhost did not become healthy after nginx reload.'
 for page in / /players /admin; do
     curl --fail --silent --show-error --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN$page" >/dev/null
 done

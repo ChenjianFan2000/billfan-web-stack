@@ -45,6 +45,9 @@ for route in / /players /admin; do
     curl --fail --silent --show-error --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN$route" >/dev/null
     log "OK $route"
 done
+log 'Checking API image requests are proxied and require administrator authentication.'
+qr_status="$(curl --silent --show-error --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" --output /dev/null --write-out '%{http_code}' "https://$DOMAIN/api/admin/shows/default/qr.png")"
+[[ "$qr_status" == 401 ]] || { log "Expected protected QR API to return 401, got $qr_status"; exit 1; }
 log 'Checking public DNS route and TLS.'
 check_health --max-time 15 "https://$DOMAIN/api/health"
 log 'Checking HTTP redirects to HTTPS.'

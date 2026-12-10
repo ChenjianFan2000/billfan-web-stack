@@ -15,6 +15,25 @@
 
 管理端支持选手管理和批量导入、切换当前选手、单人开票/锁票、一键锁票、批量公布/隐藏票数、公开或隐藏的票数调整、醒目弹幕、删除弹幕、按时长禁言及解禁、CSV 导出和操作审计。
 
+### 场次管理与调查导出
+
+管理页顶部“场次管理”可创建场次，只需填写名称；入口路径可选，留空自动生成 show- 加 8 位随机十六进制字符，重试同一成功请求返回原路径。也可自填，例如“周五开放麦”和 friday-1106。创建后进入新场次的管理页面，但首页入口不变；点击“设为首页场次”并确认后，访问 /、/players 的观众会进入该场次，已打开首页的观众也会自动跟随。选择“当前管理场次”只是切换后台操作对象。
+
+当前管理场次下方显示完整带路径网址，支持一键复制；旁边是本场专属二维码分享卡，可下载 PNG。卡片使用现有旦口 Logo、吉祥物、红黄配色、场次名称和微信扫码提示。二维码编码固定 HTTPS 场次入口，H 级纠错、四模块空白边界，所有物料位于码区外，不访问第三方二维码服务。改名或换场时链接及二维码自动更新。二维码生成使用 Segno/Pillow，本地 Noto Sans SC 字体及 OFL 授权位于 resources/。
+
+每场固定入口为 /s/<入口路径>，选手页为 /s/<入口路径>/players，例如 https://vote.billfan.cn/s/friday-1106。固定入口不随首页切换跳走。旧数据保留在 default 场，固定入口 /s/default；不会清空或自动复制旧选手到新场。观众身份与昵称跨场共享，投票、弹幕和禁言按场隔离。最多 200 个场次，目前不提供删除场次功能。
+
+“导出本场全部数据 ZIP”导出事务快照，包含完整 JSON 和带 UTF-8 BOM 的 CSV：演员、观众、当前投票、含已删除内容的弹幕、票数调整、全部管理审计、场次操作、入场/连接/约 25 秒在线观测、昵称变化、投票/取消及业务拒绝时间线。导出没有页面最近 60/100/160 条的截断限制，不包含 token、恢复码、密码、Cookie 或签名密钥。
+
+- stage_summary.csv：每次前台演员停留区间的新入场身份数、投票/取消操作、独立投票身份数、弹幕数，以及这些新入场身份截至导出时是否仍投给该演员。演员重复上台会单独成段，同一演员连续重复选择不会拆段。
+- actor_summary.csv：按演员汇总前台停留期间的入场与操作；其他演员可能仍处于开票状态，因此区间内投票可能投给其他演员，实际目标见 vote_timing.csv。
+- vote_timing.csv：投票/取消/拒绝的实际目标、距首次入本场、身份创建和当前前台区间开始的毫秒数。成功请求重试不重复记录；不同请求的无变化操作记录为 changed=false。
+- minute_summary.csv、network_summary.csv、fingerprint_summary.csv：每分钟行为、网络 HMAC 与浏览器指纹 HMAC 的身份聚合，供人工比对。
+
+“新入场”按本场第一次出现的持久观众身份去重，刷新、重连、反复入场均不重复计算；身份数不等于真人数。旧数据库升级前的入场/投票时序不可恢复，旧观众标记 legacy_unknown，不会冒充新入场；当时已在台上的演员区间只从升级启动时开始。完整统计口径和起始时间见 ZIP 的 manifest.json。网络地址只留服务端 HMAC，共用 Wi-Fi、指纹碰撞或可伪造浏览器信息均不能单独证明刷票。
+
+默认数据库继续位于 /var/lib/dankou-vote/vote.sqlite3，兼任场次目录和身份注册表；其他场次位于同目录的 shows/<slug>.sqlite3。部署脚本在线备份主库及所有场次库，并校验每份备份；各库快照一致，但跨库不保证同一毫秒。恢复整套场次时应保留相同相对路径、先停服务并单独评估新增投票，不自动覆盖较新的现场数据。
+
 生产安装初始名单为空、没有当前选手，且尚未开票。应在管理端录入真实参赛选手，再选择并开票；部署脚本不会导入演示名单或测试数据库。选手票数默认隐藏，管理员公布后才显示。已开票且未锁票的选手，即使不再是当前选手，观众仍可从名单页修改自己的选择。切换选手时可以选择同时锁定上一位。
 
 ### 管理员链接
@@ -25,9 +44,9 @@
 https://vote.billfan.cn/admin#key=YOUR_ADMIN_PASSWORD
 ```
 
-`#key=` 后是明文密码，符合“持有链接即可使用”的方式。浏览器的 fragment 不进入 HTTP 请求路径，也不会进入 Nginx 访问日志；页面换取 12 小时的 HttpOnly 管理会话后会移除 fragment。多个管理端可同时使用这条链接。
+`#key=` 后是明文密码，符合“持有链接即可使用”的方式。浏览器的 fragment 不进入 HTTP 请求路径，也不会进入 Nginx 访问日志；页面交换管理会话后移除 fragment。登录默认勾选“记住我”，以 Secure/HttpOnly/SameSite=Strict Cookie 在此设备保持 30 天；取消勾选则 12 小时。浏览器只保存可撤销会话，不向 localStorage 写入密码。多个管理端可同时使用这条链接。
 
-持有链接的人可以执行管理员操作，应只发给主持和工作人员。实际密码由部署脚本随机生成并保存在服务器，不在 GitHub 中设置默认密码。不要把真实链接写入公开文档、Issue 或截图。修改管理员密码会阻止旧链接再次登录，但不会立刻撤销已签发的管理会话；这些会话最长 12 小时到期，正常退出会在服务端撤销当前会话。轮换 `VOTE_SECRET_KEY` 会使旧管理签名失效，同时影响已有指纹关联，因此应由维护人员安排。现有有效的观众 token 和原始投票不会因为更换该密钥而被删除。
+持有链接的人可以执行管理员操作，应只发给主持和工作人员。实际密码首次由部署脚本随机生成，之后可在服务器私密配置中设置；不在 GitHub 中设置默认密码。不要把真实链接写入公开文档、Issue 或截图。管理会话签名与当前密码绑定，修改密码并重启会使旧管理会话失效；主动退出也在服务端撤销当前会话。轮换 `VOTE_SECRET_KEY` 还会影响指纹关联，应由维护人员安排。现有观众 token 和原始投票不会因为管理员改密码而被删除。
 
 ## 首次部署
 
@@ -124,7 +143,7 @@ bash scripts/deploy/verify_vote.sh
 | 环境变量 | 用途/默认值 |
 | --- | --- |
 | `VOTE_DB_PATH` | 生产安装固定为 `/var/lib/dankou-vote/vote.sqlite3` |
-| `VOTE_ADMIN_PASSWORD` | 至少 16 字符，首次部署随机生成 |
+| `VOTE_ADMIN_PASSWORD` | 至少 6 字符，首次部署随机生成长密码，允许在私密配置中自行设置 |
 | `VOTE_SECRET_KEY` | 至少 32 字符，持久保存 |
 | `VOTE_COOKIE_SECURE` | 生产必须 `true`；仅本地 HTTP 测试可用 `false` |
 | `VOTE_ALLOWED_ORIGINS` | `https://vote.billfan.cn`，多个来源用逗号分隔 |
@@ -135,6 +154,12 @@ bash scripts/deploy/verify_vote.sh
 | `VOTE_EVENT_TITLE` | 比赛标题，也可在管理端修改 |
 
 修改生产配置后执行 `sudo systemctl restart dankou-vote`。正常部署不轮换密钥；更换密钥前应确认对观众身份和管理员会话的影响。
+
+## 观众昵称
+
+观众在首页弹幕区点击“设置我的昵称”即可设置，之后可随时修改；最多 20 个字符，留空恢复为“现场观众”。昵称随原有观众身份保存在服务器，刷新、重进和恢复身份后继续使用，不需要注册账号。昵称显示在之后发送的飘动弹幕、消息列表和管理员弹幕列表中；历史消息保留发送时的昵称。昵称不是唯一账号标识，管理员禁言仍绑定原来的观众身份。
+
+升级时自动为 users 和 messages 表增添 username 列，保留原有选手、投票、弹幕、凭证和禁言；原有未命名弹幕显示“现场观众”。
 
 ## 匿名身份和恢复
 
@@ -257,13 +282,13 @@ sudo chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/dankou-vote-nginx
 
 ## 本地开发与验证
 
-本次开发环境缺少 `sites-previewd`，浏览器预览无法启动，因此尚未完成真实浏览器视觉检查和手机实机验收。固定依赖组合已通过接口自动化测试和 Python 3.10 的依赖解析检查；测试实际运行在 Python 3.12 环境，不将其表述为已在 Python 3.10 主机实测。部署脚本还需在目标主机执行 `nginx -t`、systemd 和 HTTPS 验收。上线前应补齐上文的多手机现场演练。
+当前生产与回归测试使用独立 Python 3.14.3。已完成 Nginx、systemd、HTTPS、管理员登录及场次导出的生产验收；二维码经过图像检查与真实解码验证。尚未完成微信手机实机扫码和布局验收；正式活动前仍需多手机现场演练和容量验证。部署记录见 [VOTE_DEPLOYMENT.md](../../deploy/VOTE_DEPLOYMENT.md)。
 
 以下仅在开发目录运行，不要把测试数据库指向生产路径：
 
 ```bash
 python3 -m venv .venv-vote
-.venv-vote/bin/pip install -r services/vote/requirements.txt pytest httpx
+.venv-vote/bin/pip install -r services/vote/requirements.txt pytest httpx zxing-cpp==2.3.0
 VOTE_DB_PATH=/tmp/dankou-vote-dev.sqlite3 \
 VOTE_ADMIN_PASSWORD=local-development-password \
 VOTE_SECRET_KEY=local-development-secret-change-before-production \
@@ -275,14 +300,14 @@ VOTE_ALLOWED_ORIGINS=http://localhost:8020,http://127.0.0.1:8020 \
 测试与脚本语法检查：
 
 ```bash
-.venv-vote/bin/python -m pytest tests/test_vote.py -q
+.venv-vote/bin/python -m pytest tests/test_vote.py tests/test_vote_shows.py -q
 node --test tests/vote_client.test.mjs
 bash -n scripts/deploy/deploy_vote.sh scripts/deploy/verify_vote.sh
 ```
 
-Node 命令运行前端状态与同步测试，目前 12 项通过，包含晚到的发送响应不会恢复已删除弹幕、旧快照不会覆盖更新弹幕的检查。
+Node 命令运行 17 项前端状态与同步测试，覆盖晚到响应、身份/场次切换隔离、弹幕去重与删除保护。
 
-另有 7 项非视觉 DOM 集成测试，加载实际 HTML 和 ES modules，并模拟 Fetch API 与 SSE。使用 JSDOM 31.0.0，在仓库根目录执行：
+另有 12 项非视觉 DOM 集成测试，加载实际 HTML 和 ES modules，并模拟 Fetch API 与 SSE，覆盖昵称、场次创建、复制入口与二维码链接、管理员登录记忆。使用 JSDOM 31.0.0，在仓库根目录执行：
 
 ```bash
 cd tests/vote-dom && npm ci && npm test
@@ -290,6 +315,6 @@ cd tests/vote-dom && npm ci && npm test
 
 DOM 测试要求 Node 满足 `^22.22.2 || ^24.15.0 || >=26.0.0`，与该目录 `package.json` 的 `engines` 一致；本次使用 Node 24.22.1。生产服务器仅提供原生静态文件，无需安装或运行 Node、npm 或 JSDOM。
 
-当前通过后端接口测试 21 项、前端状态测试 12 项、DOM 集成测试 7 项，共 40 项。DOM 验证使用模拟接口与消息流，不代替真实浏览器的布局、点击、手机兼容性检查或目标服务器的生产集成验收。
+当前后端接口测试 44 项、前端状态测试 17 项、DOM 集成测试 12 项，共 73 项。后端覆盖场次隔离、重复上台入场统计、完整导出、随机路径幂等、登录记忆及二维码解码。未安装 zxing-cpp 时解码测试会跳过；完整验证应安装上述测试依赖。DOM 验证使用模拟接口与消息流，不代替真实浏览器的布局、点击或手机兼容性检查。
 
 接口字段、错误码与 SSE 事件见 [`API.md`](API.md)。

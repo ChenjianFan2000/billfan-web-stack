@@ -1,10 +1,11 @@
-import {VoteClient} from './api.js?v=1';
-import {$,$$,node,button,toast,timeText,dateText,voteStatus,showStatus,errorMessage,setupModals,openModal,closeModal,renderConnection} from './ui.js?v=1';
+import {VoteClient} from './api.js?v=4';
+import {$,$$,node,button,toast,timeText,dateText,voteStatus,showStatus,errorMessage,setupModals,openModal,closeModal,renderConnection} from './ui.js?v=4';
 
 const client=new VoteClient(true);
 let busy=false, selected=new Set(), activeTab='lineup', confirmedAction=null;
 let contestantSignature='', messageSignature='', auditSignature='', optionsSignature='';
 let authAttempt=0;
+let showCatalog=null, showBusy=false, catalogLoading=false;
 setupModals();
 const contestants=()=>client.state?.contestants||[];
 const getContestant=id=>contestants().find(c=>c.id===id);
@@ -12,17 +13,20 @@ const current=()=>getContestant(client.state?.currentId);
 const actionNames={upsert_contestant:'保存选手',import_contestants:'批量导入',remove_contestant:'删除选手',select:'切换当前选手',open:'开启投票',lock:'锁定投票',lock_all:'全部锁票',set_status:'修改演出状态',publish:'调整票数展示',adjust:'调整票数',message:'管理员弹幕',delete_message:'删除弹幕',ban:'调整发言权限',settings:'修改活动设置'};
 
 function updateBusy(){
+  $('#show-select').disabled=busy||showBusy;
+  if($('#activate-show'))$('#activate-show').disabled=busy||showBusy||!client.live||!showCatalog;
+  if($('#create-show-submit'))$('#create-show-submit').disabled=busy||showBusy||!client.live;
   const c=current();
-  $('#open-voting').disabled=busy||!client.live||!c||c.voting==='open';
+  $('#open-voting').disabled=busy||showBusy||!client.live||!c||c.voting==='open';
   $('#open-voting').textContent=c?.voting==='locked'?'重新开票':'开启投票';
-  $('#lock-voting').disabled=busy||!client.live||!c||c.voting!=='open';
+  $('#lock-voting').disabled=busy||showBusy||!client.live||!c||c.voting!=='open';
   $('#lock-voting').textContent=c?.voting==='locked'?'本轮已锁票':'立即锁票';
-  $('#switch-submit').disabled=busy||!client.live||!contestants().length;
-  $$('.admin-panel button:not([data-local]),.modal form button[type="submit"]').forEach(b=>b.disabled=busy||!client.live);
+  $('#switch-submit').disabled=busy||showBusy||!client.live||!contestants().length;
+  $$('.admin-panel button:not([data-local]),.modal form button[type="submit"]').forEach(b=>b.disabled=busy||showBusy||!client.live);
   $('#add-contestant').disabled=busy;$('#import-contestants').disabled=busy;
 }
 async function act(action,values={},success='操作已同步到现场'){
-  if(busy)return false;
+  if(busy||showBusy)return false;
   if(!client.live){toast('正在恢复连接，请同步完成后再操作。');return false;}
   busy=true;updateBusy();
   try{await client.action(action,values);toast(success);return true;}
@@ -122,7 +126,7 @@ function renderAdjust(){
 }
 function openBan(message){
   $('#ban-user').value=message.userId;$('#ban-seconds').value='300';
-  $('#ban-target').textContent='观众 '+message.userId.slice(-8)+' · “'+message.text+'”';
+  $('#ban-target').textContent=(message.username||'现场观众')+' · '+message.userId.slice(-8)+' · “'+message.text+'”';
   openModal($('#ban-dialog'));
 }
 function renderMessages(){
@@ -133,7 +137,7 @@ function renderMessages(){
   for(const m of messages){
     const card=node('article','admin-message'+(m.highlight?' highlight':''));
     const meta=node('div','admin-message-meta');
-    meta.append(node('span','',m.userId?'观众 · '+m.userId.slice(-8):(m.highlight?'主持人 · 醒目弹幕':'管理员弹幕')),node('time','',timeText(m.createdAt)));
+    meta.append(node('span','',m.userId?(m.username||'现场观众')+' · '+m.userId.slice(-8):(m.highlight?'主持人 · 醒目弹幕':'管理员弹幕')),node('time','',timeText(m.createdAt)));
     const actions=node('div','admin-message-actions');
     actions.append(button('删除弹幕','',()=>act('delete_message',{messageId:m.id},'弹幕已从现场移除')));
     if(m.userId){actions.append(button('禁言…','',()=>openBan(m)),button('解除禁言','',()=>act('ban',{userId:m.userId,seconds:0},'已恢复这位观众的发言权限')));}
@@ -160,7 +164,86 @@ function renderAudit(){
   if(!audit.length){list.append(node('li','muted','还没有管理操作记录。'));return;}
   for(const item of audit){const li=node('li');li.append(node('strong','',actionNames[item.action]||item.action),node('time','',dateText(item.createdAt)),node('p','',auditDescription(item)));list.append(li);}
 }
-function render(){renderHeader();renderContestants();renderAdjust();renderMessages();renderAudit();}
+function render(){renderHeader();renderContestants();renderAdjust();renderMessages();renderAudit();renderShows();}
+function renderShows(){
+  const state=client.state;if(!state)return;
+  if(!showCatalog&&!catalogLoading)loadShows();
+  $('#show-summary').textContent='本场观众 '+(state.analytics?.audienceCount??'—')+' 人 · 当前演员上台后新入场 '+(state.analytics?.currentStageNewAudience??'—')+' 人';
+  if(!showCatalog)return;
+  const slug=client.showSlug||state.show?.slug||showCatalog.activeSlug;
+  $('#share-show-title').textContent=state.title;
+  const select=$('#show-select'),signature=JSON.stringify([showCatalog.shows,slug]);
+  if(select.dataset.signature!==signature){
+    select.replaceChildren();for(const show of showCatalog.shows){const option=node('option','',show.title+' / '+show.slug);option.value=show.slug;select.append(option);}
+    select.value=slug;select.dataset.signature=signature;
+  }
+  const active=showCatalog.shows.find(show=>show.slug===showCatalog.activeSlug);
+  const currentShow=showCatalog.shows.find(show=>show.slug===slug);
+  if(currentShow&&state.title!==currentShow.title)currentShow.title=state.title;
+  $('#homepage-show').textContent='首页当前进入：'+(active?.title||showCatalog.activeSlug);
+  $('#show-public-url').href='/s/'+encodeURIComponent(slug);$('#show-public-url').textContent=location.origin+'/s/'+slug;
+  const qr=$('#show-qr'),qrKey=slug+':'+state.title;
+  if(qr.dataset.key!==qrKey){
+    qr.dataset.key=qrKey;qr.alt=state.title+' · 微信扫一扫进入本场';
+    qr.src='/api/admin/shows/'+encodeURIComponent(slug)+'/qr.png?title='+encodeURIComponent(state.title);
+    $('#download-show-qr').href=qr.src;$('#download-show-qr').download='vote-'+slug+'.png';
+    $('#copy-show-status').textContent='';
+  }
+  $('#export-show').href='/api/admin/export-all?show='+encodeURIComponent(slug);
+  $$('.admin-title-row a').forEach(a=>a.href='/s/'+encodeURIComponent(slug));
+  $$('a[download]').filter(a=>!['export-show','download-show-qr'].includes(a.id)).forEach(a=>a.href='/api/admin/export?show='+encodeURIComponent(slug));
+}
+$('#copy-show-url').addEventListener('click',async()=>{
+  const url=location.origin+$('#show-public-url').getAttribute('href');
+  try{await navigator.clipboard.writeText(url);$('#copy-show-status').textContent='已复制';}
+  catch(_){
+    const field=document.createElement('textarea');field.value=url;field.readOnly=true;field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();
+    try{const copied=document.execCommand('copy');$('#copy-show-status').textContent=copied?'已复制':'请长按上方网址复制';}
+    catch(_){$('#copy-show-status').textContent='请长按上方网址复制';}
+    field.remove();
+  }
+});
+$('#show-qr').addEventListener('error',()=>{$('#qr-status').textContent='二维码暂未载入，请点击重试';});
+$('#show-qr').addEventListener('load',()=>{$('#qr-status').textContent='微信扫一扫，直接进入本场';});
+$('#retry-show-qr').addEventListener('click',()=>{const url=new URL($('#show-qr').src);url.searchParams.set('retry',Date.now());$('#show-qr').src=url.href;});
+async function loadShows(){
+  catalogLoading=true;
+  try{showCatalog=await client.api('/api/admin/shows');renderShows();}
+  catch(error){toast(errorMessage(error));}
+  finally{catalogLoading=false;updateBusy();}
+}
+client.addEventListener('catalog',event=>{showCatalog=event.detail;renderShows();});
+$('#show-select').addEventListener('change',async()=>{
+  if(busy||showBusy)return;
+  showBusy=true;updateBusy();
+  try{
+    selected.clear();contestantSignature='';messageSignature='';auditSignature='';optionsSignature='';closeModal();
+    await client.selectShow($('#show-select').value);
+    const url=new URL(location.href);url.searchParams.set('show',client.showSlug);history.replaceState(null,'',url.pathname+url.search);
+    toast('已切换管理场次；首页入口保持当前设置。');render();
+  }catch(error){toast(errorMessage(error));}
+  finally{showBusy=false;updateBusy();}
+});
+async function manageShow(action,values){
+  if(showBusy||busy||!showCatalog)return;
+  showBusy=true;updateBusy();
+  try{
+    showCatalog=await client.api('/api/admin/shows',{method:'POST',body:JSON.stringify({action,...values,expectedRevision:showCatalog.revision,requestId:crypto.randomUUID()})});
+    if(action==='create'){
+      selected.clear();contestantSignature='';messageSignature='';auditSignature='';optionsSignature='';closeModal();
+      const slug=showCatalog.managedSlug||values.slug;
+      if(!slug)throw new Error('场次已创建，请从场次列表中选择。');
+      $('#show-create-form').reset();await client.selectShow(slug);
+      const url=new URL(location.href);url.searchParams.set('show',slug);history.replaceState(null,'',url.pathname+url.search);
+    }
+    toast(action==='activate'?'首页入口已切换，独立场次链接继续可用。':'场次已创建，当前正在管理新场次。');render();
+  }catch(error){toast(errorMessage(error));await loadShows();}
+  finally{showBusy=false;updateBusy();}
+}
+$('#activate-show').addEventListener('click',()=>confirm('将首页切到这个场次？','从首页进入及正在首页观看的观众将进入当前管理场次；独立场次链接不受影响。',()=>manageShow('activate',{slug:client.showSlug||showCatalog.activeSlug})));
+$('#show-create-form').addEventListener('submit',event=>{
+  event.preventDefault();manageShow('create',{slug:$('#show-slug').value.trim(),title:$('#show-title').value.trim()});
+});
 client.addEventListener('change',render);
 client.addEventListener('connection',()=>{renderConnection(client);updateBusy();renderContestants();renderMessages();});
 client.addEventListener('expired',()=>showLogin('管理会话已结束，请重新打开专属链接或输入密码。'));
@@ -246,7 +329,7 @@ function showAdmin(){
 async function login(password){
   const attempt=++authAttempt;
   $('#login-button').disabled=true;$('#login-error').hidden=true;client.stopped=false;
-  try{await client.login(password);if(attempt===authAttempt)showAdmin();}
+  try{await client.login(password,$('#remember-admin').checked);if(attempt===authAttempt)showAdmin();}
   catch(error){if(attempt===authAttempt)showLogin(errorMessage(error));}
   finally{if(attempt===authAttempt)$('#login-button').disabled=false;password='';}
 }

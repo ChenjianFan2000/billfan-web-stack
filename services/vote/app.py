@@ -17,9 +17,13 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
+from . import observations as obs
+from .shows import ShowRegistry
 from .core import (
     ADMIN_SECONDS,
+    ADMIN_REMEMBER_SECONDS,
     SESSION_SECONDS,
     Config,
     DomainError,
@@ -58,9 +62,15 @@ class MessagePayload(BaseModel):
     requestId: str = Field(min_length=8, max_length=128)
 
 
+class ProfilePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    username: str = Field(max_length=200)
+
+
 class LoginPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
     password: str = Field(min_length=1, max_length=1024)
+    remember: StrictBool = False
 
 
 class SafetyMiddleware:
@@ -276,21 +286,30 @@ def create_app(config: Config | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         store = VoteStore(active_config)
-        runtime = Runtime(store)
+        tasks = []
+
+        def make_runtime(current_store):
+            current = Runtime(current_store)
+            tasks.append(asyncio.create_task(current.pump(), name="vote-sse-batches"))
+            return current
+
+        shows = ShowRegistry(store, make_runtime)
+        runtime = shows.runtimes["default"]
+        application.state.registry = shows
         application.state.vote = runtime
         application.state.store = store
         application.state.hub = runtime.hub
-        task = asyncio.create_task(runtime.pump(), name="vote-sse-batches")
         try:
             yield
         finally:
-            runtime.hub.shutdown()
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
-            store.close()
+            for task in tasks:
+                task.cancel()
+            for task in tasks:
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+            shows.close()
 
     application = FastAPI(title="旦口喜剧投票服务", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     application.add_middleware(SafetyMiddleware, config=active_config)
@@ -312,20 +331,40 @@ def create_app(config: Config | None = None) -> FastAPI:
         # 不把管理员密码、token 或原始提交内容回显到错误响应。
         return JSONResponse({"error": {"code": "invalid_input", "message": "提交内容格式不正确，请刷新页面后重试。"}}, status_code=422)
 
+    def registry(request: Request) -> ShowRegistry:
+        return request.app.state.registry
+
     def runtime(request: Request) -> Runtime:
-        return request.app.state.vote
+        return registry(request).get(request.query_params.get("show"))[1]
+
+    def context(request: Request) -> dict[str, str]:
+        return {"address": request.client.host if request.client else "", "user_agent": request.headers.get("user-agent", "")}
+
+    def decorate(request: Request, state: dict[str, Any]) -> dict[str, Any]:
+        slug, current = registry(request).get(request.query_params.get("show"))
+        info = {"slug": slug, "title": current.store.meta["title"], "url": "/s/" + slug, "activeSlug": registry(request).active}
+        result = {**state, "show": info}
+        if "me" not in state:
+            result["analytics"] = obs.summary(current.store)
+        return result
 
     def viewer(request: Request) -> tuple[str, str]:
+        if request.query_params.get("entry") == "root" and request.query_params.get("show") not in {None, registry(request).active}:
+            raise DomainError(409, "show_changed", "首页场次已切换，正在进入新的现场。", activeSlug=registry(request).active)
         authorization = request.headers.get("authorization", "")
         token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else request.cookies.get(TOKEN_COOKIE)
-        user_id = runtime(request).store.authenticate(token)
+        user_id = registry(request).root.authenticate(token)
         if user_id is None:
             raise DomainError(401, "session_required", "正在恢复观众身份，请重新连接。")
+        store = runtime(request).store
+        registry(request).ensure_user(store, user_id)
+        if not store.db.execute("SELECT 1 FROM event_members WHERE user_id=?", (user_id,)).fetchone():
+            obs.enter(store, user_id, source="visit", **context(request))
         return user_id, token
 
     def administrator(request: Request) -> tuple[str, str]:
         token = request.cookies.get(ADMIN_COOKIE)
-        session_id = runtime(request).store.authenticate_admin(token)
+        session_id = registry(request).root.authenticate_admin(token)
         if session_id is None:
             raise DomainError(401, "admin_required", "管理凭证已失效，请使用管理链接重新进入。")
         return session_id, token
@@ -336,20 +375,46 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     @application.post("/api/session")
     async def session(payload: SessionPayload, request: Request, response: Response) -> dict[str, Any]:
-        result = runtime(request).store.establish_session(payload.model_dump(), request.cookies.get(TOKEN_COOKIE))
+        if request.query_params.get("entry") == "root" and request.query_params.get("show") not in {None, registry(request).active}:
+            raise DomainError(409, "show_changed", "首页场次已切换，请重新进入。", activeSlug=registry(request).active)
+        current = runtime(request)
+        result = registry(request).root.establish_session(payload.model_dump(), request.cookies.get(TOKEN_COOKIE))
+        registry(request).ensure_user(current.store, result["userId"])
+        obs.enter(current.store, result["userId"], restored=result["restored"], **context(request))
+        result["snapshot"] = decorate(request, current.store.snapshot(result["userId"]))
+        current.admin_dirty = True
         response.set_cookie(TOKEN_COOKIE, result["token"], max_age=SESSION_SECONDS, httponly=True, secure=active_config.secure_cookie, samesite="lax", path="/")
         return result
 
     @application.get("/api/snapshot")
     async def snapshot(request: Request) -> dict[str, Any]:
         user_id, _ = viewer(request)
-        return runtime(request).store.snapshot(user_id)
+        return decorate(request, runtime(request).store.snapshot(user_id))
+
+    @application.put("/api/profile")
+    async def profile(payload: ProfilePayload, request: Request) -> dict[str, Any]:
+        user_id, _ = viewer(request)
+        current = runtime(request)
+        root = registry(request).root
+        root.update_profile(user_id, payload.username, record_observation=bool(root.db.execute("SELECT 1 FROM event_members WHERE user_id=?", (user_id,)).fetchone()))
+        for item in registry(request).runtimes.values():
+            if item.store.db.execute("SELECT 1 FROM users WHERE id=?", (user_id,)).fetchone():
+                if item.store is not root:
+                    item.store.update_profile(user_id, payload.username)
+                registry(request).ensure_user(item.store, user_id)
+                item.hub.publish("me", item.store.me(user_id), user_id=user_id)
+        return {"me": current.store.me(user_id)}
 
     @application.put("/api/votes/{contestant_id}")
     async def vote(contestant_id: str, payload: VotePayload, request: Request) -> dict[str, Any]:
         user_id, _ = viewer(request)
         current = runtime(request)
-        result = current.store.vote(user_id, contestant_id, payload.model_dump())
+        try:
+            result = current.store.vote(user_id, contestant_id, payload.model_dump(), observation_context=context(request))
+        except DomainError as error:
+            with current.store.transaction():
+                obs.record(current.store, "vote_rejected", user_id, contestant_id=contestant_id, detail={"code": error.code, "selected": payload.voted, "epoch": payload.epoch, "requestId": payload.requestId}, **context(request))
+            raise
         current.after_vote(result)
         return result
 
@@ -357,31 +422,54 @@ def create_app(config: Config | None = None) -> FastAPI:
     async def message(payload: MessagePayload, request: Request) -> dict[str, Any]:
         user_id, _ = viewer(request)
         current = runtime(request)
-        result = current.store.send_message(user_id, payload.model_dump())
+        try:
+            result = current.store.send_message(user_id, payload.model_dump(), observation_context=context(request))
+        except DomainError as error:
+            with current.store.transaction():
+                obs.record(current.store, "message_rejected", user_id, detail={"code": error.code, "requestId": payload.requestId}, **context(request))
+            raise
         current.after_message(result)
         return result
 
     def event_response(request: Request, user_id: str, token: str, *, admin: bool = False) -> StreamingResponse:
         current = runtime(request)
         client = current.hub.subscribe(user_id, admin=admin)
+        follow_root = request.query_params.get("entry") != "direct"
+        if not admin:
+            obs.enter(current.store, user_id, source="stream_open", **context(request))
 
         async def stream():
             try:
+                if not admin and follow_root and request.query_params.get("show") not in {None, registry(request).active}:
+                    yield current.hub.frame("show_changed", {"activeSlug": registry(request).active})
+                    return
                 initial = current.store.state(admin=True) if admin else current.store.snapshot(user_id)
+                initial = decorate(request, initial)
                 yield "retry: 2000\n" + current.hub.frame("admin_state" if admin else "snapshot", initial)
+                presence_at = time.monotonic()
                 while True:
                     try:
                         frame = await asyncio.wait_for(client.queue.get(), timeout=25)
                     except asyncio.TimeoutError:
                         frame = current.hub.frame("heartbeat", {"serverTime": now_ms()})
+                    if not admin and follow_root and registry(request).active != current.store.show_slug:
+                        yield current.hub.frame("show_changed", {"activeSlug": registry(request).active})
+                        return
                     if frame is None:
                         return
-                    valid = current.store.authenticate_admin(token) if admin else current.store.authenticate(token)
+                    if not follow_root and "event: show_changed" in frame:
+                        continue
+                    if not admin and time.monotonic() - presence_at >= 25:
+                        obs.enter(current.store, user_id, source="presence", **context(request))
+                        presence_at = time.monotonic()
+                    valid = registry(request).root.authenticate_admin(token) if admin else registry(request).root.authenticate(token)
                     if not valid:
                         yield current.hub.frame("resync", {"reason": "session_expired"})
                         return
                     yield frame
             finally:
+                if not admin:
+                    obs.enter(current.store, user_id, source="stream_close", **context(request))
                 current.hub.unsubscribe(client.id)
 
         return StreamingResponse(
@@ -399,23 +487,24 @@ def create_app(config: Config | None = None) -> FastAPI:
     async def admin_session(payload: LoginPayload, request: Request, response: Response) -> dict[str, Any]:
         current = runtime(request)
         address = request.client.host if request.client else "unknown"
-        token = current.store.login_admin(payload.password, address)
-        response.set_cookie(ADMIN_COOKIE, token, max_age=ADMIN_SECONDS, httponly=True, secure=active_config.secure_cookie, samesite="strict", path="/api/admin")
-        return {"ok": True, "state": current.store.state(admin=True)}
+        token = registry(request).root.login_admin(payload.password, address, remember=payload.remember)
+        response.set_cookie(ADMIN_COOKIE, token, max_age=ADMIN_REMEMBER_SECONDS if payload.remember else ADMIN_SECONDS, httponly=True, secure=active_config.secure_cookie, samesite="strict", path="/api/admin")
+        return {"ok": True, "state": decorate(request, current.store.state(admin=True))}
 
     @application.post("/api/admin/logout")
     async def admin_logout(request: Request, response: Response) -> dict[str, bool]:
         session_id, token = administrator(request)
         current = runtime(request)
-        current.store.revoke_admin(token)
-        current.hub.disconnect_admin(session_id)
+        registry(request).root.revoke_admin(token)
+        for item in registry(request).runtimes.values():
+            item.hub.disconnect_admin(session_id)
         response.delete_cookie(ADMIN_COOKIE, path="/api/admin", secure=active_config.secure_cookie, httponly=True, samesite="strict")
         return {"ok": True}
 
     @application.get("/api/admin/state")
     async def admin_state(request: Request) -> dict[str, Any]:
         administrator(request)
-        return runtime(request).store.state(admin=True)
+        return decorate(request, runtime(request).store.state(admin=True))
 
     @application.post("/api/admin/action")
     async def admin_action(payload: dict[str, Any], request: Request) -> dict[str, Any]:
@@ -423,12 +512,65 @@ def create_app(config: Config | None = None) -> FastAPI:
         current = runtime(request)
         result, effects = current.store.admin_action(session_id, payload)
         current.after_admin(effects)
+        if payload.get("action") == "settings":
+            slug = current.store.show_slug
+            with registry(request).root.transaction():
+                registry(request).root.db.execute("UPDATE show_registry SET title=? WHERE slug=?", (current.store.meta["title"], slug))
+            for item in registry(request).runtimes.values():
+                item.hub.publish("catalog", registry(request).catalog(), audience="admin")
+        result["state"] = decorate(request, result["state"])
         return result
 
     @application.get("/api/admin/events")
     async def admin_events(request: Request) -> StreamingResponse:
         session_id, token = administrator(request)
         return event_response(request, session_id, token, admin=True)
+
+    @application.get("/api/entry")
+    async def entry(request: Request) -> dict[str, Any]:
+        slug, current = registry(request).get(request.query_params.get("show"))
+        return {"slug": slug, "title": current.store.meta["title"], "url": "/s/" + slug, "activeSlug": registry(request).active}
+
+    @application.get("/api/admin/shows")
+    async def shows(request: Request) -> dict[str, Any]:
+        administrator(request)
+        return registry(request).catalog()
+
+    @application.post("/api/admin/shows")
+    async def manage_shows(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        session_id, _ = administrator(request)
+        result = registry(request).manage(session_id, payload)
+        for item in registry(request).runtimes.values():
+            item.hub.publish("catalog", result, audience="admin")
+            if payload.get("action") == "activate":
+                item.hub.publish("show_changed", {"activeSlug": result["activeSlug"]})
+        return result
+
+    @application.get("/api/admin/export-all")
+    async def export_all(request: Request) -> Response:
+        administrator(request)
+        slug, _ = registry(request).get(request.query_params.get("show"))
+        content = registry(request).export(slug)
+        return Response(content, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="vote-{slug}-{now_ms()}.zip"'})
+
+    @application.get("/api/admin/shows/{slug}/qr.png")
+    async def show_qr(slug: str, request: Request) -> Response:
+        administrator(request)
+        slug, current = registry(request).get(slug)
+        from .share_card import render
+        content = await run_in_threadpool(render, slug, current.store.meta["title"])
+        return Response(content, media_type="image/png", headers={"Content-Disposition": f'inline; filename="vote-{slug}.png"', "Cache-Control": "private, no-store"})
+
+    @application.get("/s/{slug}", include_in_schema=False)
+    @application.get("/s/{slug}/", include_in_schema=False)
+    async def show_page(slug: str, request: Request) -> FileResponse:
+        registry(request).get(slug)
+        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-store"})
+
+    @application.get("/s/{slug}/players", include_in_schema=False)
+    async def show_players(slug: str, request: Request) -> FileResponse:
+        registry(request).get(slug)
+        return FileResponse(STATIC_DIR / "players.html", headers={"Cache-Control": "no-store"})
 
     @application.get("/api/admin/export")
     async def admin_export(request: Request) -> Response:

@@ -128,3 +128,53 @@ test('late snapshot retains newer chat even without a control revision change',(
   assert.equal(c.state.messages[0].id,'new');
 });
 
+test('profile response cannot overwrite a later personal vote or nickname',async()=>{
+  const c=makeClient();let finish;
+  c.api=()=>new Promise(resolve=>{finish=resolve;});
+  const saving=c.updateProfile('旧昵称');
+  c.consume('me',{id:'u',version:4,username:'新昵称',votes:['c'],bannedUntil:0});
+  finish({me:{id:'u',version:2,username:'旧昵称',votes:[],bannedUntil:0}});
+  assert.equal(await saving,true);
+  assert.equal(c.state.me.username,'新昵称');
+  assert.deepEqual(c.state.me.votes,['c']);
+});
+
+test('profile response from previous identity is ignored after recovery',async()=>{
+  const c=makeClient();let finish;
+  c.api=()=>new Promise(resolve=>{finish=resolve;});
+  const saving=c.updateProfile('观众甲');
+  ++c.identityEpoch;c.state=null;
+  c.accept(snapshot({me:{id:'other',version:1,username:'观众乙',votes:[],bannedUntil:0}}));
+  finish({me:{id:'u',version:99,username:'观众甲',votes:[],bannedUntil:0}});
+  assert.equal(await saving,false);
+  assert.equal(c.state.me.username,'观众乙');
+});
+
+test('homepage follows show change while direct link remains pinned',()=>{
+  const root=makeClient();root.showSlug='default';let switched=0;
+  root.addEventListener('show-changed',()=>switched++);
+  root.consume('show_changed',{activeSlug:'night'});
+  assert.equal(switched,1);
+  const direct=makeClient();direct.showSlug='default';direct.directShow='default';
+  direct.addEventListener('show-changed',()=>switched++);
+  direct.consume('show_changed',{activeSlug:'night'});
+  assert.equal(switched,1);assert.equal(direct.showSlug,'default');
+});
+
+test('all requests use selected show and explicit entry mode',()=>{
+  const c=makeClient();c.showSlug='friday';
+  assert.equal(c.endpoint('/api/votes/c'),'/api/votes/c?show=friday&entry=root');
+  c.directShow='friday';
+  assert.equal(c.endpoint('/api/events'),'/api/events?show=friday&entry=direct');
+});
+
+test('late response from a previous show is discarded',async()=>{
+  const c=makeClient();const original=globalThis.fetch;let finish;
+  globalThis.fetch=()=>new Promise(resolve=>{finish=resolve;});
+  try{
+    const request=c.api('/api/snapshot');++c.contextEpoch;
+    finish({ok:true,json:async()=>snapshot()});
+    await assert.rejects(request,{name:'AbortError'});
+  }finally{globalThis.fetch=original;}
+});
+

@@ -1,5 +1,5 @@
-import {VoteClient, storedPreference, setPreference} from './api.js?v=1';
-import {$, $$, node, button, toast, timeText, voteStatus, showStatus, errorMessage, setupModals, openModal, closeModal, renderConnection} from './ui.js?v=1';
+import {VoteClient, storedPreference, setPreference} from './api.js?v=3';
+import {$, $$, node, button, toast, timeText, voteStatus, showStatus, errorMessage, setupModals, openModal, closeModal, renderConnection} from './ui.js?v=3';
 
 const client = new VoteClient();
 const page = document.body.dataset.page;
@@ -100,7 +100,7 @@ function renderChat() {
     for (const message of messages.slice(-5).reverse()) {
       const li = node('li',message.highlight ? 'highlight' : '');
       const time = node('time','',timeText(message.createdAt)); time.dateTime = new Date(message.createdAt).toISOString();
-      li.append(node('span','message-by',message.highlight?'主持人':'现场'),node('span','message-text',message.text),time); list.append(li);
+      li.append(node('span','message-by',message.username || (message.highlight?'主持人':'现场观众')),node('span','message-text',message.text),time); list.append(li);
     }
     const announcement = messages.filter(m=>m.highlight).slice(-1)[0];
     $('#admin-announcement').hidden = !announcement;
@@ -112,6 +112,9 @@ function renderChat() {
 
 function renderComposer() {
   if (page !== 'vote') return;
+  const username = client.state?.me?.username || '';
+  $('#edit-username').textContent = username ? username + ' · 修改昵称' : '设置我的昵称';
+  $('#edit-username').disabled = !client.state?.me || !client.live;
   const bannedUntil = client.state?.me?.bannedUntil || 0;
   const banned = bannedUntil > client.now();
   const seconds = Math.ceil(Math.max(0,client.nextMessageAt-Date.now())/1000);
@@ -120,6 +123,26 @@ function renderComposer() {
   $('#send-message').textContent = sending ? '发送中' : banned ? '禁言中' : seconds ? seconds+'s' : '发送 ↗';
   $('#message-hint').textContent = banned ? '暂时无法发言，将于 ' + timeText(bannedUntil) + ' 恢复' : !client.live ? '连接恢复后就能继续发送弹幕' : '友好发言，让快乐被大家看见';
 }
+
+$('#edit-username')?.addEventListener('click', () => {
+  $('#username-input').value = client.state?.me?.username || '';
+  $('#username-error').hidden = true;
+  openModal($('#username-dialog')); $('#username-input').focus();
+});
+$('#username-form')?.addEventListener('submit', async event => {
+  event.preventDefault();
+  const submit = $('#save-username'), errorBox = $('#username-error');
+  if (submit.disabled) return;
+  const username = $('#username-input').value.trim().replace(/\s+/gu, ' ');
+  errorBox.hidden = true;
+  if (Array.from(username).length > 20) { errorBox.textContent = '昵称最多 20 个字符。'; errorBox.hidden = false; return; }
+  submit.disabled = true; submit.textContent = '正在保存…';
+  try {
+    if (!await client.updateProfile(username)) throw new Error('观众身份已变化，请重新设置昵称。');
+    closeModal($('#username-dialog')); toast(username ? '昵称已保存，下条弹幕就会显示。' : '已恢复为“现场观众”。');
+  } catch (error) { errorBox.textContent = errorMessage(error); errorBox.hidden = false; }
+  finally { submit.disabled = false; submit.textContent = '保存昵称'; }
+});
 
 $('#message-input')?.addEventListener('input', () => { $('#message-count').textContent = $('#message-input').value.length+' / 80'; });
 $('#message-form')?.addEventListener('submit', async event => {
@@ -144,7 +167,8 @@ if (page==='vote') setInterval(()=>{
   if(document.hidden)return;
   renderComposer();
   if(motionPaused || !flightQueue.length || Date.now()<nextFlight || $$('.danmaku-pill').length>=6)return;
-  const message=flightQueue.shift(), pill=node('span','danmaku-pill'+(message.highlight?' highlight':''),message.text);
+  const message=flightQueue.shift(), author=message.username || (message.highlight?'主持人':'现场观众');
+  const pill=node('span','danmaku-pill'+(message.highlight?' highlight':''),author + '：' + message.text);
   pill.dataset.messageId=message.id;
   const hasAnnouncement=!$('#admin-announcement').hidden;
   pill.style.top=(hasAnnouncement ? [71,108][flightLane++%2] : [17,56,95][flightLane++%3])+'px';
@@ -161,7 +185,7 @@ $('#player-search')?.addEventListener('input',event=>{search=event.target.value.
 $$('.identity-help').forEach(item=>item.addEventListener('click',()=>openModal($('#identity-dialog'))));
 $('#copy-recovery').addEventListener('click',async()=>{
   if(!client.recoveryCode){toast('请等待身份同步完成后再复制。');return;}
-  const url=location.origin+'/#restore='+encodeURIComponent(client.recoveryCode);
+  const url=location.origin+(client.directShow?'/s/'+client.directShow:'/')+'#restore='+encodeURIComponent(client.recoveryCode);
   try{await navigator.clipboard.writeText(url);toast('恢复链接已复制，请妥善保存。');}
   catch(_){$('#copy-fallback').hidden=false;$('#recovery-output').value=url;$('#recovery-output').focus();$('#recovery-output').select();}
 });
@@ -180,12 +204,25 @@ $('#recovery-form').addEventListener('submit',async event=>{
 });
 
 function render(){
+  if(client.state?.show){
+    const show=client.state.show;
+    let label=$('#show-label');
+    if(!label){label=node('p','show-label');label.id='show-label';$('.public-main').prepend(label);}
+    label.textContent='当前场次：'+show.title;
+    const base=client.directShow?'/s/'+client.directShow:'';
+    $$('a[href="/"],a[href="/players"]').forEach(a=>{const players=a.getAttribute('href')==='/players';a.href=base+(players?'/players':'/')});
+  }
   if(client.state?.title) document.title=(page==='players'?'选手名单':'现场投票')+' · '+client.state.title;
   renderCurrent();renderPlayers();renderChat();
 }
 client.addEventListener('change',render);
 client.addEventListener('connection',()=>{renderConnection(client);render();});
 client.addEventListener('expired',()=>{if(!starting){client.stopStream();boot();}});
+client.addEventListener('show-changed',()=>{
+  flightQueue=[];shownMessages.clear();lastMessagesSignature='';lastPlayersSignature='';
+  $$('.danmaku-pill').forEach(pill=>pill.remove());
+  toast('主持人已切换首页场次，正在进入新的现场。');boot();
+});
 $('#connection').addEventListener('click',()=>{if(!client.state)boot();else client.resume();});
 
 async function boot(code=''){

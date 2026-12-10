@@ -26,8 +26,10 @@ FINGERPRINT_RE = re.compile(r"^[0-9a-f]{64}$")
 REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{8,128}$")
 SESSION_SECONDS = 400 * 24 * 60 * 60
 ADMIN_SECONDS = 12 * 60 * 60
+ADMIN_REMEMBER_SECONDS = 30 * 24 * 60 * 60
 MAX_CONTESTANTS = 200
 MAX_MESSAGE_LENGTH = 80
+MAX_USERNAME_LENGTH = 20
 
 
 def now_ms() -> int:
@@ -74,8 +76,8 @@ class Config:
         )
 
     def validate(self) -> None:
-        if len(self.admin_password) < 16:
-            raise RuntimeError("VOTE_ADMIN_PASSWORD 必须至少 16 字符，不能使用空密码。")
+        if len(self.admin_password) < 6:
+            raise RuntimeError("VOTE_ADMIN_PASSWORD 必须至少 6 字符，不能使用空密码。")
         if len(self.secret_key) < 32:
             raise RuntimeError("VOTE_SECRET_KEY 必须至少 32 字符，并持久保存在服务器环境配置中。")
         if not self.allowed_origins:
@@ -141,7 +143,7 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL,
     banned_until INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 0,
-    fingerprint TEXT, fingerprint_version TEXT
+    fingerprint TEXT, fingerprint_version TEXT, username TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS users_fingerprint ON users(fingerprint, fingerprint_version);
 CREATE TABLE IF NOT EXISTS tokens (
@@ -178,7 +180,7 @@ CREATE INDEX IF NOT EXISTS adjustments_contestant ON adjustments(contestant_id);
 CREATE TABLE IF NOT EXISTS messages (
     id TEXT PRIMARY KEY, user_id TEXT REFERENCES users(id), text TEXT NOT NULL,
     highlight INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL,
-    deleted_at INTEGER NOT NULL DEFAULT 0
+    deleted_at INTEGER NOT NULL DEFAULT 0, username TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS messages_recent ON messages(created_at DESC);
 CREATE TABLE IF NOT EXISTS audit (
@@ -222,12 +224,19 @@ class VoteStore:
             self.db.execute("PRAGMA busy_timeout=5000")
             self.db.executescript(SCHEMA)
             with self.transaction():
+                # Additive migration keeps existing identities, votes and messages intact.
+                for table in ("users", "messages"):
+                    columns = {row["name"] for row in self.db.execute(f"PRAGMA table_info({table})")}
+                    if "username" not in columns:
+                        self.db.execute(f"ALTER TABLE {table} ADD COLUMN username TEXT NOT NULL DEFAULT ''")
                 for key, value in (("revision", 0), ("current_id", None), ("title", config.title)):
                     self.db.execute("INSERT OR IGNORE INTO meta(key,value) VALUES (?,?)", (key, compact(value)))
                 self.db.execute("DELETE FROM tokens WHERE expires_at < ?", (now_ms(),))
                 self.db.execute("DELETE FROM admin_sessions WHERE expires_at < ?", (now_ms(),))
                 self.db.execute("DELETE FROM request_dedupe WHERE created_at < ?", (now_ms() - 7 * 86400000,))
             self.reload()
+            from . import observations
+            observations.initialize(self, legacy=bool(self.db.execute("SELECT 1 FROM users LIMIT 1").fetchone()))
         except Exception:
             if hasattr(self, "db"):
                 self.db.close()
@@ -267,7 +276,8 @@ class VoteStore:
 
     @staticmethod
     def public_message(row: dict[str, Any]) -> dict[str, Any]:
-        return {"id": row["id"], "text": row["text"], "highlight": bool(row["highlight"]), "createdAt": row["created_at"]}
+        fallback = "现场观众" if row["user_id"] else ("主持人" if row["highlight"] else "管理员")
+        return {"id": row["id"], "text": row["text"], "username": row.get("username") or fallback, "highlight": bool(row["highlight"]), "createdAt": row["created_at"]}
 
     def _contestant_view(self, row: dict[str, Any], admin: bool) -> dict[str, Any]:
         visible = admin or bool(row["published"])
@@ -313,16 +323,22 @@ class VoteStore:
                 self._admin_cached = cached
             else:
                 self._public_cached = cached
-        return {**cached, "serverTime": now_ms()}
+        result = {**cached, "serverTime": now_ms()}
+        if hasattr(self, "show_slug"):
+            result["show"] = {"slug": self.show_slug, "title": self.meta["title"], "url": "/s/" + self.show_slug}
+        if admin:
+            from .observations import summary
+            result["analytics"] = summary(self)
+        return result
 
     def me(self, user_id: str) -> dict[str, Any]:
         cached = self.user_cache.get(user_id)
         if cached is None:
-            row = self.db.execute("SELECT id,banned_until,version FROM users WHERE id=?", (user_id,)).fetchone()
+            row = self.db.execute("SELECT id,banned_until,version,username FROM users WHERE id=?", (user_id,)).fetchone()
             if row is None:
                 raise DomainError(401, "session_required", "观众身份已失效，请重新连接。")
             votes = [row[0] for row in self.db.execute("SELECT contestant_id FROM votes WHERE user_id=? AND selected=1 ORDER BY contestant_id", (user_id,))]
-            cached = {"id": user_id, "votes": votes, "bannedUntil": row["banned_until"], "version": row["version"]}
+            cached = {"id": user_id, "username": row["username"], "votes": votes, "bannedUntil": row["banned_until"], "version": row["version"]}
             self.user_cache[user_id] = cached
         self.user_cache.move_to_end(user_id)
         while len(self.user_cache) > 30000:
@@ -429,7 +445,7 @@ class VoteStore:
         hashed = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         self.db.execute("INSERT INTO request_dedupe(scope,request_id,payload_hash,result,created_at) VALUES (?,?,?,?,?)", (scope, request_id, hashed, compact(result), now_ms()))
 
-    def vote(self, user_id: str, contestant_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    def vote(self, user_id: str, contestant_id: str, payload: dict[str, Any], *, observation_context: dict[str, str] | None = None) -> dict[str, Any]:
         request_id = payload["requestId"]
         normalized = {"contestantId": contestant_id, "voted": payload["voted"], "epoch": payload["epoch"]}
         scope = "vote:" + user_id
@@ -460,6 +476,8 @@ class VoteStore:
                     self.db.execute("UPDATE contestants SET raw_votes=raw_votes+? WHERE id=?", (delta, contestant_id))
                     self.db.execute("UPDATE users SET version=version+1 WHERE id=?", (user_id,))
                 self._record_request(scope, request_id, normalized, {"contestantId": contestant_id})
+                from .observations import record
+                record(self, "vote", user_id, contestant_id=contestant_id, detail={"selected": payload["voted"], "changed": old_value != payload["voted"], "epoch": payload["epoch"], "requestId": request_id}, **(observation_context or {}))
         if not replayed and old_value != payload["voted"]:
             self.limits.mark("vote", user_id)
             self.contestants[contestant_id]["raw_votes"] += 1 if payload["voted"] else -1
@@ -479,12 +497,26 @@ class VoteStore:
             raise DomainError(422, "invalid_input", f"{label}包含不支持的控制字符。")
         return cleaned
 
-    def _insert_message(self, text: str, user_id: str | None, highlight: bool) -> dict[str, Any]:
-        row = {"id": "m_" + secrets.token_urlsafe(10), "user_id": user_id, "text": text, "highlight": int(highlight), "created_at": now_ms(), "deleted_at": 0}
-        self.db.execute("INSERT INTO messages(id,user_id,text,highlight,created_at) VALUES (?,?,?,?,?)", (row["id"], user_id, text, int(highlight), row["created_at"]))
+    def update_profile(self, user_id: str, username: str, *, record_observation: bool = True) -> dict[str, Any]:
+        username = self.clean_text(username, MAX_USERNAME_LENGTH, "昵称", allow_empty=True)
+        with self.transaction():
+            user = self.db.execute("SELECT username FROM users WHERE id=?", (user_id,)).fetchone()
+            if user is None:
+                raise DomainError(401, "session_required", "观众身份已失效，请重新连接。")
+            if user["username"] != username:
+                self.db.execute("UPDATE users SET username=?,version=version+1 WHERE id=?", (username, user_id))
+                if record_observation:
+                    from .observations import record
+                    record(self, "profile", user_id, detail={"previousUsername": user["username"], "username": username})
+        self.user_cache.pop(user_id, None)
+        return {"me": self.me(user_id)}
+
+    def _insert_message(self, text: str, user_id: str | None, highlight: bool, username: str = "") -> dict[str, Any]:
+        row = {"id": "m_" + secrets.token_urlsafe(10), "user_id": user_id, "username": username, "text": text, "highlight": int(highlight), "created_at": now_ms(), "deleted_at": 0}
+        self.db.execute("INSERT INTO messages(id,user_id,text,highlight,created_at,username) VALUES (?,?,?,?,?,?)", (row["id"], user_id, text, int(highlight), row["created_at"], username))
         return row
 
-    def send_message(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    def send_message(self, user_id: str, payload: dict[str, Any], *, observation_context: dict[str, str] | None = None) -> dict[str, Any]:
         text = self.clean_text(payload["text"], MAX_MESSAGE_LENGTH, "弹幕")
         scope = "message:" + user_id
         normalized = {"text": text}
@@ -492,12 +524,14 @@ class VoteStore:
             previous = self._dedupe(scope, payload["requestId"], normalized)
             if previous is not None:
                 return {**previous, "replayed": True}
-            user = self.db.execute("SELECT banned_until FROM users WHERE id=?", (user_id,)).fetchone()
+            user = self.db.execute("SELECT banned_until,username FROM users WHERE id=?", (user_id,)).fetchone()
             if user["banned_until"] > now_ms():
                 raise DomainError(403, "message_banned", "你暂时不能发送弹幕。", bannedUntil=user["banned_until"])
             self.limits.check("message", user_id, self.config.message_interval_ms)
             self.limits.check_message_load()
-            row = self._insert_message(text, user_id, False)
+            row = self._insert_message(text, user_id, False, user["username"])
+            from .observations import record
+            record(self, "message", user_id, detail={"messageId": row["id"]}, **(observation_context or {}))
             result = {"message": self.public_message(row)}
             self._record_request(scope, payload["requestId"], normalized, result)
         self.limits.mark("message", user_id)
@@ -507,11 +541,15 @@ class VoteStore:
         self.invalidate()
         return {**result, "replayed": False}
 
-    def sign_admin(self) -> str:
+    def admin_signature(self, body: str) -> str:
+        password_version = hashlib.sha256(self.config.admin_password.encode()).hexdigest()
+        return hmac.new(self.config.secret_key.encode(), (body + ":" + password_version).encode(), hashlib.sha256).hexdigest()
+
+    def sign_admin(self, *, remember: bool = False) -> str:
         session = secrets.token_urlsafe(12)
-        expires = int(time.time()) + ADMIN_SECONDS
+        expires = int(time.time()) + (ADMIN_REMEMBER_SECONDS if remember else ADMIN_SECONDS)
         body = f"{session}.{expires}"
-        signature = hmac.new(self.config.secret_key.encode(), body.encode(), hashlib.sha256).hexdigest()
+        signature = self.admin_signature(body)
         token = f"{body}.{signature}"
         with self.transaction():
             self.db.execute("INSERT INTO admin_sessions(token_hash,session_id,expires_at) VALUES (?,?,?)", (self.token_hash(token), session, expires * 1000))
@@ -526,9 +564,9 @@ class VoteStore:
         if not re.fullmatch(r"[A-Za-z0-9_-]{16}", parts[0]):
             return None
         expiry = int(parts[1])
-        if expiry <= int(time.time()) or expiry > int(time.time()) + ADMIN_SECONDS + 60:
+        if expiry <= int(time.time()) or expiry > int(time.time()) + ADMIN_REMEMBER_SECONDS + 60:
             return None
-        expected = hmac.new(self.config.secret_key.encode(), ".".join(parts[:2]).encode(), hashlib.sha256).hexdigest()
+        expected = self.admin_signature(".".join(parts[:2]))
         if not hmac.compare_digest(expected, parts[2]):
             return None
         row = self.db.execute("SELECT session_id FROM admin_sessions WHERE token_hash=? AND revoked=0 AND expires_at>?", (self.token_hash(token), now_ms())).fetchone()
@@ -538,12 +576,12 @@ class VoteStore:
         with self.transaction():
             self.db.execute("UPDATE admin_sessions SET revoked=1 WHERE token_hash=?", (self.token_hash(token),))
 
-    def login_admin(self, password: str, address: str) -> str:
+    def login_admin(self, password: str, address: str, *, remember: bool = False) -> str:
         self.limits.check_login(address)
         if not hmac.compare_digest(password.encode(), self.config.admin_password.encode()):
             self.limits.failed_login(address)
             raise DomainError(401, "invalid_password", "管理密码不正确。")
-        return self.sign_admin()
+        return self.sign_admin(remember=remember)
 
     def _require_contestant(self, contestant_id: Any) -> dict[str, Any]:
         if not isinstance(contestant_id, str) or contestant_id not in self.contestants:
@@ -621,6 +659,7 @@ class VoteStore:
                 detail = {"count": len(values)}
             elif action == "remove_contestant":
                 row = self._require_contestant(payload.get("contestantId"))
+                detail["removedContestant"] = dict(row)
                 has_votes = self.db.execute("SELECT 1 FROM votes WHERE contestant_id=? LIMIT 1", (row["id"],)).fetchone()
                 has_adjustments = self.db.execute("SELECT 1 FROM adjustments WHERE contestant_id=? LIMIT 1", (row["id"],)).fetchone()
                 if row["id"] == self.meta["current_id"] or has_votes or has_adjustments:
@@ -706,6 +745,10 @@ class VoteStore:
             elif action == "settings":
                 title = self.clean_text(payload.get("title"), 80, "活动名称")
                 self._set_meta("title", title)
+            if action in {"select", "set_status"}:
+                from .observations import open_stage
+                selected_id = json.loads(self.db.execute("SELECT value FROM meta WHERE key='current_id'").fetchone()[0])
+                open_stage(self, selected_id, self.contestants[selected_id]["name"] if selected_id else "")
             self._set_meta("revision", revision + 1)
             self.db.execute("INSERT INTO audit(action,admin_session,detail,created_at) VALUES (?,?,?,?)", (action, admin_session, compact(detail), now_ms()))
             self._record_request("admin", request_id, normalized, {"ok": True})

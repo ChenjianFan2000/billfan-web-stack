@@ -104,6 +104,95 @@ def test_empty_install_and_no_unauthenticated_admin_access(client):
     assert response.headers["referrer-policy"] == "no-referrer"
 
 
+def test_username_is_private_profile_but_public_on_future_messages(client):
+    first, second = new_session(client), new_session(client)
+    assert first["snapshot"]["me"]["username"] == ""
+    saved = client.put("/api/profile", json={"username": "  爱笑的   小鱼  "}, headers=auth(first))
+    assert saved.status_code == 200
+    me = saved.json()["me"]
+    assert me["username"] == "爱笑的 小鱼"
+    assert me["id"] == first["userId"]
+    assert snapshot(client, second)["me"]["username"] == ""
+    restored = new_session(client, tokens=[first["token"]])
+    assert restored["snapshot"]["me"]["username"] == "爱笑的 小鱼"
+    unchanged = client.put("/api/profile", json={"username": "爱笑的 小鱼"}, headers=auth(first))
+    assert unchanged.json()["me"]["version"] == me["version"]
+    payload = {"text": "太好笑了", "requestId": request_id()}
+    sent = client.post("/api/messages", json=payload, headers=auth(first))
+    assert sent.status_code == 200
+    assert sent.json()["message"]["username"] == "爱笑的 小鱼"
+    assert client.post("/api/messages", json=payload, headers=auth(first)).json()["replayed"] is True
+    public = snapshot(client, second)["messages"][-1]
+    assert public["username"] == "爱笑的 小鱼" and "userId" not in public
+    assert admin_state(client)["messages"][-1]["username"] == "爱笑的 小鱼"
+    assert client.put("/api/profile", json={"username": "新昵称"}, headers=auth(first)).status_code == 200
+    assert snapshot(client, second)["messages"][-1]["username"] == "爱笑的 小鱼"
+    assert client.post("/api/messages", json={"text": "又来了", "requestId": request_id()}, headers=auth(first)).json()["message"]["username"] == "新昵称"
+    cleared = client.put("/api/profile", json={"username": "  "}, headers=auth(first))
+    assert cleared.json()["me"]["username"] == ""
+    anonymous = client.post("/api/messages", json={"text": "匿名发言", "requestId": request_id()}, headers=auth(first))
+    assert anonymous.json()["message"]["username"] == "现场观众"
+
+
+@pytest.mark.parametrize("username", ["字" * 21, "abc\u202edef", "abc\x00def", 123, None])
+def test_username_rejects_invalid_input_without_changing_profile(client, username):
+    viewer = new_session(client)
+    response = client.put("/api/profile", json={"username": username}, headers=auth(viewer))
+    assert response.status_code == 422
+    assert snapshot(client, viewer)["me"]["username"] == ""
+
+
+def test_username_requires_identity_and_only_notifies_owner(client):
+    first, second = new_session(client), new_session(client)
+    assert client.put("/api/profile", json={"username": "冒名"}, headers={"Cookie": ""}).status_code == 401
+    assert client.put("/api/profile", json={"username": "冒名", "userId": second["userId"]}, headers=auth(first)).status_code == 422
+    assert client.put("/api/profile", json={"username": "跨站"}, headers={**auth(first), "Origin": "https://example.invalid"}).status_code == 403
+    hub = client.app.state.hub
+    owner = hub.subscribe(first["userId"])
+    other = hub.subscribe(second["userId"])
+    try:
+        response = client.put("/api/profile", json={"username": "😀" * 20}, headers=auth(first))
+        assert response.status_code == 200
+        frame = owner.queue.get_nowait()
+        assert "event: me" in frame and "username" in frame
+        assert other.queue.empty()
+    finally:
+        hub.unsubscribe(owner.id)
+        hub.unsubscribe(other.id)
+
+
+def test_username_and_message_name_persist_on_restart(config):
+    with TestClient(create_app(config)) as active:
+        viewer = new_session(active)
+        active.put("/api/profile", json={"username": "长期观众"}, headers=auth(viewer)).raise_for_status()
+        active.post("/api/messages", json={"text": "保存昵称", "requestId": request_id()}, headers=auth(viewer)).raise_for_status()
+    with TestClient(create_app(config)) as restarted:
+        recovered = new_session(restarted, tokens=[viewer["token"]])
+        assert recovered["snapshot"]["me"]["username"] == "长期观众"
+        assert recovered["snapshot"]["messages"][-1]["username"] == "长期观众"
+
+
+def test_username_migration_preserves_existing_identity_votes_and_messages(config):
+    import sqlite3
+    from services.vote.core import SCHEMA
+
+    legacy = SCHEMA.replace(", username TEXT NOT NULL DEFAULT ''", "")
+    with sqlite3.connect(config.db_path) as old:
+        old.executescript(legacy)
+        old.execute("INSERT INTO users(id,created_at,last_seen_at) VALUES ('legacy-user',1,1)")
+        old.execute("INSERT INTO contestants(id,name,group_name,sort_order,raw_votes,created_at) VALUES ('legacy-player','原选手','原组别',0,1,1)")
+        old.execute("INSERT INTO votes VALUES ('legacy-user','legacy-player',1,1)")
+        old.execute("INSERT INTO messages(id,user_id,text,created_at) VALUES ('legacy-message','legacy-user','原弹幕',1)")
+    with TestClient(create_app(config)) as active:
+        store = active.app.state.store
+        assert store.me("legacy-user")["votes"] == ["legacy-player"]
+        assert store.me("legacy-user")["username"] == ""
+        assert store.state()["messages"][0]["text"] == "原弹幕"
+        assert store.state()["messages"][0]["username"] == "现场观众"
+        store.update_profile("legacy-user", "迁移后昵称")
+        assert store.me("legacy-user")["username"] == "迁移后昵称"
+
+
 def test_redundant_tokens_restore_votes_without_cookie_and_store_hashes(client):
     viewer = new_session(client)
     contestant = open_contestant(client, add_contestant(client))

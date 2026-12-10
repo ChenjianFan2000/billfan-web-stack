@@ -74,6 +74,11 @@ export class ApiError extends Error {
 export class VoteClient extends EventTarget {
   constructor(admin = false) {
     super(); this.admin = admin; this.token = ''; this.recoveryCode = '';
+    const pathname = typeof location !== 'undefined' ? location.pathname : '/';
+    const match = pathname.match(/^\/s\/([a-z0-9-]+)(?:\/|$)/);
+    this.directShow = match ? match[1] : '';
+    this.showSlug = this.directShow || (admin && typeof location !== 'undefined' ? new URLSearchParams(location.search).get('show') || '' : '');
+    this.contextEpoch = 0;
     this.state = null; this.connection = 'connecting'; this.live = false;
     this.retry = 0; this.stream = null; this.timer = null; this.lastEvent = 0;
     this.stopped = false; this.generation = 0; this.pending = new Set();
@@ -105,15 +110,22 @@ export class VoteClient extends EventTarget {
   emit(type, detail) { this.dispatchEvent(new CustomEvent(type, {detail})); }
   now() { return Date.now() + this.serverOffset; }
   setConnection(value) { this.connection = value; this.live = value === 'live' || value === 'polling'; this.emit('connection', value); }
+  endpoint(path) {
+    if (this.showSlug && path.startsWith('/api/')) return path + (path.includes('?') ? '&' : '?') + 'show=' + encodeURIComponent(this.showSlug) + '&entry=' + (this.admin || this.directShow ? 'direct' : 'root');
+    return path;
+  }
   async api(path, options = {}) {
+    const contextEpoch = this.contextEpoch;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     const headers = {'Accept': 'application/json', ...options.headers};
     if (options.body) headers['Content-Type'] = 'application/json';
     if (this.token && !this.admin) headers.Authorization = 'Bearer ' + this.token;
     try {
-      const response = await fetch(path, {...options, headers, credentials: 'same-origin', cache: 'no-store', signal: controller.signal});
+      const response = await fetch(this.endpoint(path), {...options, headers, credentials: 'same-origin', cache: 'no-store', signal: controller.signal});
       const body = await response.json().catch(() => ({}));
+      if (contextEpoch !== this.contextEpoch) throw new DOMException('场次已切换，请以当前场次为准。', 'AbortError');
+      if (!response.ok && body.error?.code === 'show_changed') this.consume('show_changed', {activeSlug:body.error.activeSlug});
       if (!response.ok) throw new ApiError(response, body);
       return body;
     } finally { clearTimeout(timeout); }
@@ -132,6 +144,7 @@ export class VoteClient extends EventTarget {
       }
       state = {...(older ? previous : state), ...(me ? {me} : {})};
     }
+    if (state.show?.slug) this.showSlug = state.show.slug;
     if (!this.admin && state.messages) state = {...state, messages:state.messages.filter(message => !this.deletedMessages.has(message.id))};
     if (state.serverTime && state.serverTime !== previous?.serverTime) this.serverOffset = state.serverTime - Date.now();
     this.state = state;
@@ -140,6 +153,14 @@ export class VoteClient extends EventTarget {
   async start(recoveryCode = '') {
     this.stopStream(); this.setConnection('connecting');
     if (this.admin) { await this.refresh(); this.connect(); return; }
+    const entry = await fetch('/api/entry' + (this.directShow ? '?show=' + encodeURIComponent(this.directShow) : ''), {cache:'no-store',credentials:'same-origin'});
+    const target = await entry.json();
+    if (!entry.ok) throw new ApiError(entry, target);
+    if (target.slug !== this.showSlug) {
+      ++this.contextEpoch; ++this.identityEpoch; this.state = null;
+      this.deletedMessages.clear(); this.pending.clear(); this.nextVoteAt = 0; this.nextMessageAt = 0;
+    }
+    this.showSlug = target.slug;
     const boot = async () => {
       const candidates = [saved(local(), TOKEN_KEY), saved(session(), TOKEN_KEY), await idb('read')];
       const tokens = Array.from(new Set(candidates.filter(v => typeof v === 'string' && v.length >= 20 && v.length <= 512)));
@@ -174,8 +195,8 @@ export class VoteClient extends EventTarget {
     } catch (_) { this.emit('identity-error', null); }
     finally { this.adopting=false; this.connect(); }
   }
-  async login(password) {
-    await this.api('/api/admin/session', {method: 'POST', body: JSON.stringify({password})});
+  async login(password, remember = false) {
+    await this.api('/api/admin/session', {method: 'POST', body: JSON.stringify({password, remember})});
     await this.start();
   }
   async refresh() {
@@ -199,6 +220,15 @@ export class VoteClient extends EventTarget {
   consume(type, data) {
     this.lastEvent = Date.now(); this.retry = 0;
     if (data.serverTime) this.serverOffset = data.serverTime - Date.now();
+    if (type === 'show_changed') {
+      if (!this.admin && !this.directShow && data.activeSlug !== this.showSlug) {
+        this.stopStream(); ++this.contextEpoch; ++this.identityEpoch; this.state = null;
+        this.pending.clear(); this.deletedMessages.clear(); this.setConnection('connecting');
+        this.emit('show-changed', data);
+      }
+      return;
+    }
+    if (type === 'catalog') { this.emit('catalog', data); return; }
     if (type === 'snapshot' || type === 'admin_state') { this.accept(data); this.setConnection('live'); }
     else if (type === 'state') this.accept({...data, me: this.state?.me});
     else if (type === 'counts' && this.state && data.streamId === this.state.streamId && data.revision === this.state.revision && data.serverTime >= this.state.serverTime) {
@@ -231,10 +261,14 @@ export class VoteClient extends EventTarget {
     try {
       const headers = {'Accept': 'text/event-stream'};
       if (!this.admin && this.token) headers.Authorization = 'Bearer ' + this.token;
-      const response = await fetch(this.admin ? '/api/admin/events' : '/api/events', {headers, credentials:'same-origin', cache:'no-store', signal: controller.signal});
+      const response = await fetch(this.endpoint(this.admin ? '/api/admin/events' : '/api/events'), {headers, credentials:'same-origin', cache:'no-store', signal: controller.signal});
       clearTimeout(handshakeTimeout);
       if (generation !== this.generation) return;
-      if (!response.ok) throw new ApiError(response, await response.json().catch(() => ({})));
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        if (body.error?.code === 'show_changed') this.consume('show_changed', {activeSlug:body.error.activeSlug});
+        throw new ApiError(response, body);
+      }
       if (!response.body?.getReader) {
         controller.abort();
         if (typeof EventSource !== 'undefined') await this.nativeEvents(generation);
@@ -276,12 +310,12 @@ export class VoteClient extends EventTarget {
   }
   nativeEvents(generation) {
     return new Promise(resolve => {
-      const stream = new EventSource(this.admin ? '/api/admin/events' : '/api/events');
+      const stream = new EventSource(this.endpoint(this.admin ? '/api/admin/events' : '/api/events'));
       this.nativeStream = stream;
       const watchdog = setInterval(() => {
         if (generation !== this.generation || Date.now() - this.lastEvent > 55000) { clearInterval(watchdog); stream.close(); resolve(); }
       }, 5000);
-      for (const type of ['snapshot','admin_state','state','counts','me','messages','message_deleted','heartbeat','resync']) {
+      for (const type of ['snapshot','admin_state','state','counts','me','messages','message_deleted','heartbeat','resync','show_changed','catalog']) {
         stream.addEventListener(type, event => { if(generation === this.generation) this.consume(type,JSON.parse(event.data)); });
       }
       stream.onerror = () => { clearInterval(watchdog); stream.close(); this.poll(generation).then(resolve,resolve); };
@@ -319,8 +353,18 @@ export class VoteClient extends EventTarget {
       setTimeout(() => this.emit('change', this.state), Math.max(50, this.nextVoteAt - Date.now() + 30));
     }
   }
+  async updateProfile(username) {
+    const identityEpoch = this.identityEpoch;
+    const result = await this.api('/api/profile', {method:'PUT',body:JSON.stringify({username})});
+    if (identityEpoch !== this.identityEpoch) return false;
+    if (result.me?.id !== this.state?.me?.id) return false;
+    this.consume('me', result.me);
+    return true;
+  }
   async message(text) {
+    const identityEpoch = this.identityEpoch;
     const result = await this.api('/api/messages', {method:'POST',body:JSON.stringify({text, requestId:requestId()})});
+    if (identityEpoch !== this.identityEpoch) return result;
     this.nextMessageAt = Date.now() + (this.state.limits?.messageMs || 5000);
     if (result.message) this.consume('messages', {messages:[result.message]});
     return result;
@@ -328,6 +372,11 @@ export class VoteClient extends EventTarget {
   async action(action, values = {}) {
     const result = await this.api('/api/admin/action', {method:'POST',body:JSON.stringify({action,...values,expectedRevision:this.state.revision,requestId:requestId()})});
     this.accept(result.state); return result;
+  }
+  async selectShow(slug) {
+    this.stopStream(); ++this.contextEpoch; ++this.identityEpoch;
+    this.showSlug = slug; this.state = null; this.pending.clear(); this.deletedMessages.clear();
+    this.setConnection('connecting'); await this.refresh(); this.connect();
   }
 }
 
