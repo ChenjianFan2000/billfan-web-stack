@@ -17,11 +17,11 @@ async function harness(){
   const virtualConsole=new VirtualConsole();const errors=[];
   virtualConsole.on('jsdomError',error=>errors.push(String(error)));
   const dom=new JSDOM(await fs.readFile(ROOT+'screen.html','utf8'),{url:'https://vote.billfan.cn/s/default/screen',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole});
-  const w=dom.window;const calls=[];let client;let playbackBlocked=false;let deniedClock=false;let leaseBusy=false;
+  const w=dom.window;const calls=[];let client;let playbackBlocked=false;let playbackFailure='';let deniedClock=false;let leaseBusy=false;
   const media=new WeakMap();
   const properties=element=>{if(!media.has(element))media.set(element,{paused:true,currentTime:0,duration:12,readyState:4,ended:false,seeking:false});return media.get(element);};
   for(const name of ['paused','currentTime','duration','readyState','ended','seeking'])Object.defineProperty(w.HTMLMediaElement.prototype,name,{get(){return properties(this)[name];},set(value){properties(this)[name]=value;},configurable:true});
-  w.HTMLMediaElement.prototype.play=async function(){if(playbackBlocked)throw new w.DOMException('gesture required','NotAllowedError');this.paused=false;this.dispatchEvent(new w.Event('playing'));};
+  w.HTMLMediaElement.prototype.play=async function(){if(playbackFailure)throw new w.DOMException('playback failed',playbackFailure);if(playbackBlocked)throw new w.DOMException('gesture required','NotAllowedError');this.paused=false;this.dispatchEvent(new w.Event('playing'));};
   w.HTMLMediaElement.prototype.pause=function(){const wasPaused=this.paused;this.paused=true;if(!wasPaused)this.dispatchEvent(new w.Event('pause'));};
   w.HTMLMediaElement.prototype.load=function(){queueMicrotask(()=>this.dispatchEvent(new w.Event('loadedmetadata')));};
   w.URL.createObjectURL=()=> 'blob:https://vote.billfan.cn/local-only';w.URL.revokeObjectURL=()=>{};
@@ -51,7 +51,7 @@ async function harness(){
   await(await load('screen.js')).evaluate();await pause(15);
   const changeLive=values=>client.update({live:{...client.state.live,...values}});
   const selectFile=()=>{Object.defineProperty(w.document.querySelector('#local-mv'),'files',{value:[new w.File(['private bytes'],'local-only.mp4',{type:'video/mp4'})],configurable:true});w.document.querySelector('#local-mv').dispatchEvent(new w.Event('change'));};
-  return {w,dom,client,calls,errors,changeLive,selectFile,close:()=>dom.window.close(),setBlocked:value=>{playbackBlocked=value;},setDenied:value=>{deniedClock=value;},setBusy:value=>{leaseBusy=value;}};
+  return {w,dom,client,calls,errors,changeLive,selectFile,close:()=>dom.window.close(),setBlocked:value=>{playbackBlocked=value;},setFailure:value=>{playbackFailure=value;},setDenied:value=>{deniedClock=value;},setBusy:value=>{leaseBusy=value;}};
 }
 
 test('screen follows standby, actor poster, published mentor results and capped raffle peers',async()=>{
@@ -97,6 +97,36 @@ test('autoplay rejection shows a click-to-resume control and missing MV has a lo
     assert.equal($('#media-blocked').hidden,false);assert.match($('#media-blocked-title').textContent,/选择本机/);
     h.setBlocked(true);h.selectFile();await pause(25);assert.match($('#media-blocked-title').textContent,/点击一次/);
     h.setBlocked(false);$('#resume-media').click();await pause(25);assert.equal($('#local-video').paused,false);assert.equal($('#media-blocked').hidden,true);
+    assert.deepEqual(h.errors,[]);
+  }finally{h.close();}
+});
+
+test('an unsupported local MV keeps its file-reselection guidance after the host presses play',async()=>{
+  const h=await harness();try{
+    const $=s=>h.w.document.querySelector(s);
+    h.changeLive({mode:'finale'});h.selectFile();await pause(20);
+    h.setFailure('NotSupportedError');
+    Object.defineProperty($('#local-video'),'error',{value:{code:4},configurable:true});
+    $('#local-video').dispatchEvent(new h.w.Event('error'));
+    assert.match($('#media-blocked-title').textContent,/无法播放/);
+    h.changeLive({finale:{...h.client.state.live.finale,playing:true,requestedPlaying:true,revision:2}});
+    await pause(20);
+    assert.match($('#media-blocked-title').textContent,/无法播放/);
+    assert.match($('#media-blocked-copy').textContent,/H\.264/);
+    assert.equal($('#resume-media').textContent,'重新选择 MV');
+    assert.equal($('#media-blocked').hidden,false);
+    assert.deepEqual(h.errors,[]);
+  }finally{h.close();}
+});
+
+test('an interrupted local play request does not claim that autoplay permission is missing',async()=>{
+  const h=await harness();try{
+    const $=s=>h.w.document.querySelector(s);
+    h.changeLive({mode:'finale'});h.selectFile();await pause(20);
+    h.setFailure('AbortError');
+    h.changeLive({finale:{...h.client.state.live.finale,playing:true,requestedPlaying:true,revision:2}});
+    await pause(20);
+    assert.equal($('#media-blocked').hidden,true);
     assert.deepEqual(h.errors,[]);
   }finally{h.close();}
 });

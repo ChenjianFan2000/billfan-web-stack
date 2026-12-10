@@ -164,6 +164,9 @@ function renderFinale(){
 function showMediaProblem(title,copy,buttonText='点击继续播放'){
   $('#media-blocked-title').textContent=title;$('#media-blocked-copy').textContent=copy;$('#resume-media').textContent=buttonText;$('#media-blocked').hidden=false;
 }
+function showUnreadableMedia(){
+  showMediaProblem('这段 MV 暂时无法播放','请在电脑上确认视频可播放，优先使用 H.264 视频 / AAC 音频的 MP4，然后重新选择。','重新选择 MV');
+}
 function seekVideo(position){
   if(!Number.isFinite(video.duration)||video.readyState<1){video.dataset.pendingSeek=String(position);return;}
   const target=clamp(position,0,Math.max(0,video.duration-.01));
@@ -176,7 +179,11 @@ async function playVideo(){
     await video.play();$('#media-blocked').hidden=true;
     if(activeScene!=='finale'||!desiredPlaying())video.pause();
   }catch(error){
-    if(activeScene==='finale'&&desiredPlaying())showMediaProblem('点击一次，让 MV 开始播放','浏览器需要一次本机点击才能开启有声播放。此后将继续跟随后台。');
+    if(activeScene==='finale'&&desiredPlaying()&&error?.name!=='AbortError'){
+      if(video.error||error?.name==='NotSupportedError')showUnreadableMedia();
+      else if(error?.name==='NotAllowedError')showMediaProblem('点击一次，让 MV 开始播放','浏览器需要一次本机点击才能开启有声播放。此后将继续跟随后台。');
+      else showMediaProblem('MV 播放暂时中断','请重试播放；若仍无法继续，请检查本机视频文件并重新选择。','重试播放');
+    }
   }finally{playPending=false;}
 }
 function syncVideo(){
@@ -220,7 +227,7 @@ video.addEventListener('loadedmetadata',()=>{
   $('#local-mv-status').textContent+=' · '+Math.floor(video.duration/60)+':'+String(Math.floor(video.duration%60)).padStart(2,'0');
   syncVideo();
 });
-video.addEventListener('error',()=>{mediaWaiting=true;showMediaProblem('这段 MV 暂时无法播放','请在电脑上确认视频可播放，优先使用 H.264 视频 / AAC 音频的 MP4，然后重新选择。','重新选择 MV');});
+video.addEventListener('error',()=>{mediaWaiting=true;showUnreadableMedia();});
 video.addEventListener('waiting',()=>{mediaWaiting=true;sendClock(true);});
 video.addEventListener('stalled',()=>{mediaWaiting=true;sendClock(true);});
 video.addEventListener('playing',()=>{mediaWaiting=false;$('#media-blocked').hidden=true;sendClock(true);});
