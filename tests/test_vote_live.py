@@ -286,6 +286,45 @@ def test_finale_transport_clock_and_stale_screen_cannot_override_new_commands(cl
     assert "serverTime" in client.get("/api/clock", headers={"Cookie": ""}).json()
 
 
+def test_audio_transport_clock_and_additive_legacy_defaults(client):
+    initial = state(client)["live"]["audio"]
+    assert initial["asset"] == "/media/opening.mp3" and not initial["requestedPlaying"]
+    started = action(client, "audio_transport", command="start").json()["state"]["live"]["audio"]
+    assert started["requestedPlaying"] and started["position"] == 0
+    changed = action(client, "audio_transport", command="volume", volume=.35).json()["state"]["live"]["audio"]
+    assert changed["volume"] == .35 and changed["revision"] > started["revision"]
+    fading = action(client, "audio_transport", command="fade_stop").json()["state"]["live"]["audio"]
+    assert not fading["requestedPlaying"] and fading["fadeUntil"] > fading["startedAt"]
+    report = {"sourceId": "audio-screen-one", "revision": fading["revision"], "position": 1.2, "playing": False}
+    clock = client.post("/api/admin/audio/clock", json=report)
+    clock.raise_for_status()
+    assert not clock.json()["audio"]["requestedPlaying"]
+    started_again = action(client, "audio_transport", command="start").json()["state"]["live"]["audio"]
+    public_report = {"sourceId": "audio-screen-one", "revision": started_again["revision"], "position": 0, "playing": True}
+    client.app.state.store.limits.last.clear()
+    public_clock = client.post("/api/audio/clock", json=public_report, headers={"Cookie": ""})
+    public_clock.raise_for_status()
+    assert public_clock.json()["audio"]["playing"]
+    assert client.post("/api/admin/audio/clock", json={**report, "revision": fading["revision"] - 1}).status_code == 409
+    stopped = action(client, "audio_transport", command="stop").json()["state"]["live"]["audio"]
+    assert not stopped["playing"] and not stopped["requestedPlaying"] and stopped["position"] == 0
+
+
+def test_live_reload_merges_opening_and_audio_into_old_saved_config(config):
+    store = VoteStore(config)
+    try:
+        with store.transaction():
+            store._set_meta("live", {"mode": "finale", "finale": {"revision": 7}})
+        store.reload()
+        view = store.state()["live"]
+        assert view["mode"] == "finale"
+        assert view["opening"]["asset"] == "/media/opening.mp4"
+        assert view["audio"]["asset"] == "/media/opening.mp3" and view["audio"]["revision"] == 0
+        assert view["finale"]["revision"] == 7 and "bpm" in view["finale"]
+    finally:
+        store.close()
+
+
 @pytest.mark.parametrize("sample_age,playing,ended,expected", [
     (350, True, False, 12.55),
     (2000, True, False, 14.2),

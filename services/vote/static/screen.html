@@ -4,20 +4,18 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#8a1711"><meta name="referrer" content="no-referrer">
   <title>现场大屏 · 旦口喜剧</title><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/screen.css?v=7"><script type="module" src="/screen.js?v=7"></script>
+  <link rel="stylesheet" href="/screen.css?v=8"><script type="module" src="/screen.js?v=8"></script>
 </head>
 <body>
   <header class="screen-tools" id="screen-tools">
     <div class="tools-title"><strong>旦口 · 现场大屏</strong><span id="screen-connection" role="status">正在连接现场…</span><a id="admin-link" href="/admin" target="_blank" rel="noopener">打开管理端 ↗</a></div>
     <div class="local-media-setup">
-      <div class="media-intro"><span class="setup-number">01</span><div><strong>全屏前，先选择电脑里的 MV</strong><small>仅在本机读取，不上传服务器。刷新页面后需重新选择。</small></div></div>
-      <label class="tool-button upload-mv" for="local-mv">选择本机 MV / 上传入口 <span>↥</span></label>
-      <input id="local-mv" class="visually-hidden" type="file" accept="video/*,.mp4,.webm,.mov">
-      <button id="activate-media" class="tool-button" type="button">② 激活画面与声音</button>
+      <div class="media-intro"><span class="setup-number">01</span><div><strong>片头、片尾与音频已固定配置</strong><small>大屏自动读取现场媒体；片头循环播放，后台音控台控制开场音乐。</small></div></div>
+      <button id="activate-media" class="tool-button" type="button">② 启用现场音频</button>
       <button id="enter-fullscreen" class="tool-button primary" type="button">③ 进入全屏 ↗</button>
     </div>
-    <div class="media-status-row"><span id="local-mv-status">尚未选择 MV；投票、砸蛋和抽奖画面可直接使用。</span><button id="takeover-clock" class="tool-button" type="button" hidden>接管本机同步时钟</button><label class="screen-clock"><input id="screen-clock" type="checkbox">以本机 MV 同步手机节奏</label></div>
-    <p id="clock-help" class="clock-help">在此浏览器登录管理端后，选择 MV 会自动同步手机。音乐从视频第 0 秒开始，无需预留片头；后台点击播放，全场跟随。</p>
+    <div class="media-status-row"><span id="local-mv-status">片头：/media/opening.mp4 · 片尾：/media/ending.mov · 音频：开场音乐</span><button id="takeover-clock" class="tool-button" type="button" hidden>接管本机同步时钟</button><label class="screen-clock"><input id="screen-clock" type="checkbox">以本机时钟同步片尾节奏</label></div>
+    <p id="clock-help" class="clock-help">首次使用请在大屏点击一次“启用现场音频”，之后后台可远程开始、减弱停止或立刻停止。观众端无需操作。</p>
   </header>
   <main class="projection" id="projection" aria-label="现场大屏">
     <div class="projector-frame" id="projector-frame" data-scene="standby">
@@ -47,17 +45,19 @@
         <div class="raffle-legend"><span id="raffle-players">等待观众加入</span><span>展示部分玩家 · 向前游，幸运更近一点</span></div>
         <div id="winner-overlay" class="winner-overlay" hidden><div class="winner-heading"><p class="screen-kicker">THE LUCK IS YOURS.</p><h2 id="winner-title">幸运，接住了！</h2><p id="winner-prize-name"></p></div><div id="winner-grid" class="winner-grid"></div><div class="winner-footer">结束后到台侧领取</div><div id="winner-confetti" class="winner-confetti" aria-hidden="true"></div></div>
       </section>
+      <section id="scene-opening" class="scene opening-scene" hidden aria-label="片头曲循环"><video id="opening-video" class="opening-video" src="/media/opening.mp4" autoplay muted loop playsinline preload="auto"></video><div class="opening-overlay"><p class="screen-kicker">WELCOME TO DANKOU</p><h1>好戏<br><em>马上开场</em></h1><span>片头曲循环播放</span></div></section>
       <section id="scene-finale" class="scene finale-scene" hidden aria-labelledby="finale-title">
-        <canvas id="screen-stars" class="screen-stars" aria-hidden="true"></canvas><video id="local-video" class="local-video" playsinline preload="metadata" hidden></video>
+        <canvas id="screen-stars" class="screen-stars" aria-hidden="true"></canvas><video id="local-video" class="local-video" src="/media/ending.mov" playsinline preload="metadata" hidden></video>
         <div id="finale-intro" class="finale-intro"><p class="screen-kicker">ONE LAST SONG. ALL OUR LAUGHS.</p><span class="finale-orbit" aria-hidden="true">✦</span><h1 id="finale-title">你就说<br><em>旦口不旦口</em></h1><p class="finale-credits">作词 / 作曲 · 范辰健</p><p class="finale-singers">演唱 · 范辰健、刘孜忆、殷铭、苏关月<br>梁悦凡、管惠文、车雨蒙、曲奕霖</p><p class="finale-wait" id="finale-wait">抬起手机，让我们成为同一片星空。</p></div>
-        <div id="media-blocked" class="media-blocked" hidden><strong id="media-blocked-title">请先选择本机 MV</strong><p id="media-blocked-copy">按 M 选择文件，或退出全屏后点击顶部“选择本机 MV”。</p><button id="resume-media" class="tool-button primary" type="button">点击继续播放</button></div>
+        <div id="media-blocked" class="media-blocked" hidden><strong id="media-blocked-title">请点击一次启用现场音频</strong><p id="media-blocked-copy">浏览器需要大屏本地一次点击，之后后台音控台即可远程控制。</p><button id="resume-media" class="tool-button primary" type="button">启用现场音频</button></div>
         <div id="media-paused" class="media-paused" hidden>已暂停 · 等待后台继续</div>
       </section>
+      <audio id="stage-audio" src="/media/opening.mp3" preload="auto"></audio>
       <div id="screen-notice" class="screen-notice" hidden role="status"></div>
       <button id="exit-fullscreen" class="exit-fullscreen" type="button" title="退出全屏（Esc）">退出全屏 ↙</button>
     </div>
   </main>
-  <footer class="screen-help">后台切换后，本页自动跟随。快捷键：<kbd>F</kbd> 全屏 / 退出 · <kbd>M</kbd> 选择本机 MV · MV 不会上传，投影电脑请保持页面前台。</footer>
+  <footer class="screen-help">后台切换后，本页自动跟随。快捷键：<kbd>F</kbd> 全屏 / 退出 · 片头循环播放 · 片尾与音控台使用服务器固定媒体。</footer>
   <noscript>请开启 JavaScript 后使用大屏。</noscript>
 </body>
 </html>

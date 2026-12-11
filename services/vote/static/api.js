@@ -257,7 +257,7 @@ export class VoteClient extends EventTarget {
       return;
     }
     if (type === 'catalog') { this.emit('catalog', data); return; }
-    if (['raffle','raffle_admin','finale_clock','live'].includes(type)) {
+    if (['raffle','raffle_admin','finale_clock','audio_clock','live'].includes(type)) {
       if (!this.state || data.streamId !== this.state.streamId || data.revision !== this.state.revision) return;
       if (type === 'raffle' || type === 'raffle_admin') {
         const round = this.state.live?.raffle;
@@ -270,6 +270,10 @@ export class VoteClient extends EventTarget {
         if (data.finale?.revision !== this.state.live?.finale?.revision ||
             data.serverTime < (this.state.live?.finale?.sampledAt || 0)) return;
         this.accept({...this.state, live: {...this.state.live, finale: {...data.finale, sampledAt: data.serverTime}}});
+      } else if (type === 'audio_clock') {
+        if (data.audio?.revision !== this.state.live?.audio?.revision ||
+            data.serverTime < (this.state.live?.audio?.screenSeenAt || 0)) return;
+        this.accept({...this.state, live: {...this.state.live, audio: {...data.audio, screenSeenAt: data.serverTime}}});
       } else if (data.live) this.accept({...this.state, live: data.live});
       this.emit(type, data); return;
     }
@@ -359,7 +363,7 @@ export class VoteClient extends EventTarget {
       const watchdog = setInterval(() => {
         if (generation !== this.generation || Date.now() - this.lastEvent > 55000) { clearInterval(watchdog); stream.close(); resolve(); }
       }, 5000);
-      for (const type of ['snapshot','admin_state','state','counts','me','messages','message_deleted','heartbeat','resync','show_changed','catalog','raffle','raffle_admin','finale_clock','live']) {
+      for (const type of ['snapshot','admin_state','state','counts','me','messages','message_deleted','heartbeat','resync','show_changed','catalog','raffle','raffle_admin','finale_clock','audio_clock','live']) {
         stream.addEventListener(type, event => { if(generation === this.generation) this.consume(type,JSON.parse(event.data)); });
       }
       stream.onerror = () => { clearInterval(watchdog); stream.close(); this.poll(generation).then(resolve,resolve); };

@@ -97,6 +97,16 @@ class FinaleClockClaimPayload(BaseModel):
     release: StrictBool = False
 
 
+class AudioClockPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sourceId: str = Field(pattern=r"^[A-Za-z0-9_-]{8,80}$")
+    ended: StrictBool = False
+    revision: StrictInt = Field(ge=0)
+    position: float = Field(ge=0, le=14400, allow_inf_nan=False, strict=True)
+    sampledAt: float | None = Field(default=None, ge=0, allow_inf_nan=False, strict=True)
+    playing: StrictBool
+
+
 class LoginPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
     password: str = Field(min_length=1, max_length=1024)
@@ -656,6 +666,26 @@ def create_app(config: Config | None = None) -> FastAPI:
             current.clock_pending = False
         else:
             current.clock_pending = True
+        return result
+
+    @application.post("/api/admin/audio/clock")
+    async def audio_clock(payload: AudioClockPayload, request: Request) -> dict[str, Any]:
+        session_id, _ = administrator(request)
+        current = runtime(request)
+        result = current.store.live.report_audio(payload.model_dump(), session_id)
+        event = {**current.store.live.envelope(), "audio": result["audio"]}
+        current.hub.publish("audio_clock", event)
+        current.hub.publish("audio_clock", event, audience="admin")
+        return result
+
+    @application.post("/api/audio/clock")
+    async def public_audio_clock(payload: AudioClockPayload, request: Request) -> dict[str, Any]:
+        """Let a projection-only browser report fixed audio without an admin cookie."""
+        current = runtime(request)
+        result = current.store.live.report_audio(payload.model_dump(), "projection")
+        event = {**current.store.live.envelope(), "audio": result["audio"]}
+        current.hub.publish("audio_clock", event)
+        current.hub.publish("audio_clock", event, audience="admin")
         return result
 
     @application.post("/api/admin/posters")

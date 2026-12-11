@@ -10,12 +10,15 @@ const client = new VoteClient();
 const clockSourceId = requestId();
 const frame = $('#projector-frame');
 const video = $('#local-video');
+const openingVideo = $('#opening-video');
+const stageAudio = $('#stage-audio');
 const stars = new Starfield($('#screen-stars'));
 let activeScene='',noticeTimer,booting=false,bootTimer,bootAttempts=0;
-let localUrl='',mediaWaiting=false,playPending=false,clockEnabled=false,clockInFlight=false,lastClockAt=0;
+let mediaWaiting=false,playPending=false,clockEnabled=false,clockInFlight=false,lastClockAt=0;
 let appliedFinaleRevision=null,appliedFinaleShow='',lastMediaControl='',resultKey='',resultActorId='',scoreFrame=0;
 let raffleId='',winnerKey='',winnerPage=-1,winnersSince=0,performerKey='';
 let clockClaiming=false,clockOptOut=false,lastClaimAt=0,clockPending=false,clockTimer=0,lastClockSignature='',clockShow='',clockRetryAt=0;
+let audioSourceId=requestId(),audioInFlight=false,lastAudioAt=0,audioTimer=0,audioPending=false,lastAudioSignature='',audioPlayPending=false,audioEnabled=false,audioFadeFrame=0;
 const swimmers=new Map();
 
 function notice(message,duration=5000){clearTimeout(noticeTimer);$('#screen-notice').textContent=message;$('#screen-notice').hidden=false;noticeTimer=setTimeout(()=>{$('#screen-notice').hidden=true;},duration);}
@@ -34,22 +37,27 @@ function setScene(name){
   if(name===activeScene)return;
   for(const section of document.querySelectorAll('.scene'))section.hidden=section.id!=='scene-'+name;
   frame.dataset.scene=name;activeScene=name;replay($('#scene-'+name),'scene-enter');
-  if(name==='finale'){stars.start();appliedFinaleRevision=null;if(localUrl&&!clockOptOut&&!clockEnabled)claimClock(false,{automatic:true});}
-  else{stars.stop();video.pause();$('#media-blocked').hidden=true;appliedFinaleRevision=null;}
+  if(name==='opening'){
+    stars.stop();video.pause();appliedFinaleRevision=null;openingVideo.currentTime=0;playOpening();
+  }else if(name==='finale'){
+    stars.start();appliedFinaleRevision=null;if(!clockOptOut&&!clockEnabled)claimClock(false,{automatic:true});
+  }else{stars.stop();video.pause();openingVideo.pause();openingVideo.currentTime=0;$('#media-blocked').hidden=true;appliedFinaleRevision=null;}
   winnerKey='';winnerPage=-1;
 }
 function render(){
   const state=client.state;if(!state)return;
-  if(clockShow!==client.showSlug){clockShow=client.showSlug;clockEnabled=false;lastClaimAt=0;lastClockSignature='';$('#screen-clock').checked=false;if(localUrl&&!clockOptOut)claimClock(false,{automatic:true});}
+  if(clockShow!==client.showSlug){clockShow=client.showSlug;clockEnabled=false;lastClaimAt=0;lastClockSignature='';$('#screen-clock').checked=false;audioSourceId=requestId();if(!clockOptOut)claimClock(false,{automatic:true});}
   $('#event-title').textContent=state.title||state.show?.title||'旦口喜剧现场';
   $('#admin-link').href='/admin'+(client.showSlug?'?show='+encodeURIComponent(client.showSlug):'');
   const mode=live().mode||'vote';
   const scene=mode==='vote'?(actor()?'performer':'standby'):mode==='mentor_result'?'result':mode;
-  setScene(['standby','performer','result','raffle','finale'].includes(scene)?scene:'standby');
+  setScene(['standby','performer','result','raffle','opening','finale'].includes(scene)?scene:'standby');
   if(activeScene==='performer')renderPerformer();
   if(activeScene==='result')renderResult();
   if(activeScene==='raffle')renderRaffle();
+  if(activeScene==='opening')renderOpening();
   if(activeScene==='finale')renderFinale();
+  renderAudio();
 }
 function renderPerformer(){
   const current=actor();if(!current)return;
@@ -169,22 +177,32 @@ function updateCountdown(){
   if(round.status==='finished')renderWinners(round);
 }
 function desiredPlaying(finale=live().finale||{}){return finale.requestedPlaying??finale.playing;}
+function renderOpening(){
+  frame.dataset.playing=String(!openingVideo.paused);
+  if(activeScene==='opening')playOpening();
+}
+async function playOpening(){
+  if(activeScene!=='opening'||document.hidden||!openingVideo)return;
+  openingVideo.loop=true;openingVideo.muted=true;
+  try{await openingVideo.play();}
+  catch(error){if(error?.name!=='AbortError')notice('片头视频暂时无法自动播放，请点击大屏后重试。');}
+}
 function renderFinale(){
   const finale=live().finale||{};stars.update(finale,()=>client.now());
   const opening=!desiredPlaying(finale)&&Number(finale.position||0)<.1;
-  frame.dataset.playing=String(!opening&&!!localUrl);
-  $('#finale-intro').hidden=!!localUrl&&!opening;
-  video.hidden=!localUrl||opening;
-  $('#media-paused').hidden=opening||desiredPlaying(finale)||!localUrl;
+  frame.dataset.playing=String(!opening);
+  $('#finale-intro').hidden=!opening;
+  video.hidden=opening;
+  $('#media-paused').hidden=opening||desiredPlaying(finale);
   $('#media-paused').textContent=video.ended?'歌曲已播放完毕':'已暂停 · 等待后台继续';
-  $('#finale-wait').textContent=opening?'抬起手机，让我们成为同一片星空。':!localUrl?'星空已经点亮，等待投影电脑加载 MV。':'让我们成为同一片星空。';
+  $('#finale-wait').textContent=opening?'片尾媒体已就绪，等待后台播放。':'让我们成为同一片星空。';
   syncVideo();
 }
 function showMediaProblem(title,copy,buttonText='点击继续播放'){
   $('#media-blocked-title').textContent=title;$('#media-blocked-copy').textContent=copy;$('#resume-media').textContent=buttonText;$('#media-blocked').hidden=false;
 }
 function showUnreadableMedia(){
-  showMediaProblem('这段 MV 暂时无法播放','请在电脑上确认视频可播放，优先使用 H.264 视频 / AAC 音频的 MP4，然后重新选择。','重新选择 MV');
+  showMediaProblem('片尾视频暂时无法播放','请检查大屏网络连接，媒体服务恢复后会自动重试。','重试播放');
 }
 function seekVideo(position){
   if(!Number.isFinite(video.duration)||video.readyState<1){video.dataset.pendingSeek=String(position);return;}
@@ -192,19 +210,19 @@ function seekVideo(position){
   if(Math.abs(video.currentTime-target)>.12)try{video.currentTime=target;}catch{/* Metadata is not ready yet; loadedmetadata will retry. */}
 }
 async function playVideo(){
-  if(playPending||!localUrl||document.hidden||!client.live)return;
-  const context=client.showSlug,source=localUrl;
+  if(playPending||document.hidden||!client.live)return;
+  const context=client.showSlug;
   playPending=true;mediaWaiting=true;
   try{
     await video.play();
-    if(context!==client.showSlug||source!==localUrl)return;
+    if(context!==client.showSlug)return;
     $('#media-blocked').hidden=true;
     if(document.hidden||!client.live||activeScene!=='finale'||!desiredPlaying())video.pause();
   }catch(error){
-    if(context===client.showSlug&&source===localUrl&&activeScene==='finale'&&desiredPlaying()&&error?.name!=='AbortError'){
+    if(context===client.showSlug&&activeScene==='finale'&&desiredPlaying()&&error?.name!=='AbortError'){
       if(video.error||error?.name==='NotSupportedError')showUnreadableMedia();
-      else if(error?.name==='NotAllowedError')showMediaProblem('点击一次，让 MV 开始播放','浏览器需要一次本机点击才能开启有声播放。此后将继续跟随后台。');
-      else showMediaProblem('MV 播放暂时中断','请重试播放；若仍无法继续，请检查本机视频文件并重新选择。','重试播放');
+      else if(error?.name==='NotAllowedError')showMediaProblem('点击一次，让片尾开始播放','浏览器需要一次大屏本地点击才能启动媒体。','启用现场音频');
+      else showMediaProblem('片尾播放暂时中断','媒体服务恢复后会自动重试。','重试播放');
     }
   }finally{playPending=false;}
 }
@@ -213,7 +231,6 @@ function syncVideo(){
   // Returning from a hidden tab must await the new authoritative snapshot.
   if(!client.live)return;
   const finale=live().finale||{};const shouldPlay=!!desiredPlaying(finale);
-  if(!localUrl){if(shouldPlay)showMediaProblem('请先选择本机 MV','文件只在这台电脑读取，不会上传服务器。选择完成后即可跟随后台播放。','选择本机 MV');else $('#media-blocked').hidden=true;return;}
   const signature=`${client.showSlug}:${finale.revision}`;
   const newCommand=lastMediaControl!==signature||appliedFinaleRevision!==finale.revision||appliedFinaleShow!==client.showSlug;
   if(newCommand){
@@ -256,19 +273,8 @@ async function sendClock(force=false){
     if(clockPending&&clockEnabled)scheduleClock(170);
   }
 }
-$('#local-mv').addEventListener('change',()=>{
-  const file=$('#local-mv').files?.[0];if(!file)return;
-  if(file.type&&!file.type.startsWith('video/')&&!/\.(mp4|webm|mov|m4v)$/i.test(file.name)){notice('请选择可播放的视频文件，例如 MP4。');return;}
-  video.pause();if(localUrl)URL.revokeObjectURL(localUrl);localUrl=URL.createObjectURL(file);video.src=localUrl;video.load();mediaWaiting=false;$('#activate-media').textContent='② 激活画面与声音';appliedFinaleRevision=null;lastMediaControl='';
-  $('#local-mv-status').textContent=`已选择：${file.name}（${(file.size/1048576).toFixed(1)} MB，仅本机读取）`;
-  $('#media-blocked').hidden=true;
-  if(!clockOptOut)claimClock(false,{automatic:true});
-  if(activeScene==='finale'&&desiredPlaying())playVideo();
-  render();
-});
 video.addEventListener('loadedmetadata',()=>{
   if(video.dataset.pendingSeek){seekVideo(Number(video.dataset.pendingSeek));delete video.dataset.pendingSeek;}
-  $('#local-mv-status').textContent+=' · '+Math.floor(video.duration/60)+':'+String(Math.floor(video.duration%60)).padStart(2,'0');
   syncVideo();
 });
 video.addEventListener('error',()=>{mediaWaiting=true;showUnreadableMedia();sendClock(true);});
@@ -279,22 +285,83 @@ video.addEventListener('pause',()=>sendClock(true));
 video.addEventListener('seeking',()=>sendClock(true));
 video.addEventListener('seeked',()=>sendClock(true));
 video.addEventListener('ended',()=>{$('#media-paused').textContent='歌曲已播放完毕';$('#media-paused').hidden=false;sendClock(true);});
-$('#activate-media').addEventListener('click',async()=>{
-  if(!localUrl){$('#local-mv').click();return;}
-  if(!clockOptOut&&!clockEnabled)claimClock(false,{automatic:true});
-  const prior=video.currentTime,context=client.showSlug,source=localUrl,revision=live().finale?.revision;
+openingVideo.addEventListener('error',()=>notice('片头视频暂时无法加载，请检查媒体服务。'));
+stageAudio.addEventListener('ended',()=>{audioPending=true;sendAudio(true,true);});
+stageAudio.addEventListener('playing',()=>{audioEnabled=true;$('#media-blocked').hidden=true;audioPending=true;sendAudio(true);});
+stageAudio.addEventListener('pause',()=>{audioPending=true;sendAudio(true);});
+stageAudio.addEventListener('volumechange',()=>{if(!audioFadeFrame)stageAudio.volume=clamp(stageAudio.volume,0,1);});
+
+function desiredAudio(){return live().audio||{};}
+function audioTargetVolume(){return clamp(Number(desiredAudio().volume??.8),0,1);}
+function audioEffectiveVolume(){
+  const state=desiredAudio(),until=Number(state.fadeUntil)||0;
+  if(until<=Date.now())return audioTargetVolume();
+  return audioTargetVolume()*clamp((until-Date.now())/3000,0,1);
+}
+function renderAudio(){
+  const state=desiredAudio();
+  if(!state||typeof state.revision!=='number')return;
+  if(state.fadeUntil&&Date.now()<state.fadeUntil){
+    stageAudio.volume=audioEffectiveVolume();
+    if(!audioFadeFrame)audioFadeFrame=requestAnimationFrame(()=>{audioFadeFrame=0;renderAudio();});
+  }else if(!stageAudio.paused){stageAudio.volume=audioTargetVolume();}
+  syncAudio();
+}
+function scheduleAudio(delay){clearTimeout(audioTimer);audioTimer=setTimeout(()=>sendAudio(true),Math.max(0,delay));}
+function actualAudioPlaying(){return !stageAudio.paused&&!stageAudio.ended&&!document.hidden&&stageAudio.readyState>=2;}
+async function playAudio(){
+  if(audioPlayPending||document.hidden)return;
+  audioPlayPending=true;
   try{
-    await video.play();
-    if(context!==client.showSlug||source!==localUrl)return;
-    if(document.hidden||!client.live||activeScene!=='finale'||!desiredPlaying()){
-      video.pause();
-      // A newer seek/reset command wins over this delayed preview completion.
-      if(revision===live().finale?.revision&&!desiredPlaying())seekVideo(prior);
-    }
-    notice('画面与声音已激活。后台点击播放时，大屏将自动跟随。');$('#activate-media').textContent='✓ 画面与声音已激活';
-  }catch{if(context===client.showSlug&&source===localUrl)notice('视频未能播放，请检查文件格式，或使用最新版 Chrome / Edge。');}
-});
-$('#resume-media').addEventListener('click',()=>{if(!localUrl||video.error){$('#local-mv').click();return;}playVideo();});
+    await stageAudio.play();audioEnabled=true;$('#media-blocked').hidden=true;
+  }catch(error){
+    if(error?.name!=='AbortError')showMediaProblem('点击一次启用现场音频','浏览器阻止了远程播放，请在大屏点击按钮后再由后台开始。','启用现场音频');
+  }finally{audioPlayPending=false;}
+}
+function seekAudio(position){
+  if(!Number.isFinite(stageAudio.duration)||stageAudio.readyState<1){stageAudio.dataset.pendingSeek=String(position);return;}
+  const target=clamp(position,0,Math.max(0,stageAudio.duration-.01));
+  if(Math.abs(stageAudio.currentTime-target)>.15)try{stageAudio.currentTime=target;}catch{/* Metadata is not ready yet. */}
+}
+function syncAudio(){
+  const state=desiredAudio();if(!state||typeof state.revision!=='number')return;
+  const signature=`${client.showSlug}:${state.revision}`;
+  const changed=lastAudioSignature!==signature;
+  if(changed){
+    lastAudioSignature=signature;audioPending=true;stageAudio.volume=audioTargetVolume();
+    if(state.requestedPlaying||state.playing)seekAudio(Number(state.position)||0);
+    else{stageAudio.pause();stageAudio.currentTime=0;}
+  }
+  const fading=Number(state.fadeUntil)>Date.now();
+  if(state.requestedPlaying||state.playing||fading){
+    stageAudio.volume=fading?audioEffectiveVolume():audioTargetVolume();
+    if(stageAudio.paused)playAudio();
+  }else if(!stageAudio.paused){stageAudio.pause();stageAudio.currentTime=0;stageAudio.volume=audioTargetVolume();}
+  if(state.fadeUntil&&Date.now()>=state.fadeUntil&&!stageAudio.paused){stageAudio.pause();stageAudio.currentTime=0;stageAudio.volume=audioTargetVolume();}
+}
+async function sendAudio(force=false,ended=false){
+  if(force)audioPending=true;
+  if(audioInFlight||!client.live)return;
+  const state=desiredAudio();if(!Number.isInteger(state.revision))return;
+  const body={sourceId:audioSourceId,ended:ended||stageAudio.ended,revision:state.revision,position:Number(stageAudio.currentTime)||0,sampledAt:client.now(),playing:actualAudioPlaying()};
+  const signature=[body.revision,body.playing,body.ended].join(':');
+  const minimum=audioPending?(signature!==lastAudioSignature?160:700):2000;
+  if(Date.now()-lastAudioAt<minimum){if(audioPending)scheduleAudio(minimum-(Date.now()-lastAudioAt)+5);return;}
+  clearTimeout(audioTimer);audioPending=false;lastAudioAt=Date.now();lastAudioSignature=`${client.showSlug}:${state.revision}`;audioInFlight=true;
+  const context=client.showSlug;
+  try{await client.api('/api/audio/clock',{method:'POST',body:JSON.stringify(body)});}
+  catch(error){if(context!==client.showSlug||error.name==='AbortError')return;if(error.status===429)audioPending=true;}
+  finally{audioInFlight=false;if(audioPending)scheduleAudio(180);}
+}
+async function enableMedia(){
+  try{
+    stageAudio.muted=false;stageAudio.volume=audioTargetVolume();
+    await stageAudio.play();stageAudio.pause();stageAudio.currentTime=0;audioEnabled=true;
+    $('#activate-media').textContent='✓ 现场音频已启用';$('#media-blocked').hidden=true;notice('现场音频已启用，后台可远程控制。');
+  }catch{notice('浏览器仍未允许音频，请再次点击“启用现场音频”。');}
+}
+$('#activate-media').addEventListener('click',enableMedia);
+$('#resume-media').addEventListener('click',enableMedia);
 async function claimClock(takeover=false,{automatic=false,renew=false}={}){
   if(clockClaiming||clockOptOut&&!takeover)return false;
   const context=client.showSlug,checkbox=$('#screen-clock');clockClaiming=true;lastClaimAt=Date.now();clockRetryAt=0;
@@ -309,12 +376,12 @@ async function claimClock(takeover=false,{automatic=false,renew=false}={}){
     if(context!==client.showSlug||error.name==='AbortError')return false;
     checkbox.checked=false;clockEnabled=false;
     if(error.code==='clock_in_use'){$('#takeover-clock').hidden=false;$('#clock-help').textContent='另一台大屏正在同步手机。如需改用本机，请明确点击“接管本机同步时钟”。';}
-    else if(error.status===401||error.status===403){$('#clock-help').textContent='请先点击“打开管理端”，在同一个浏览器完成登录，再点击“激活画面与声音”，即可自动同步手机。';if(!automatic)notice('请先在此浏览器登录管理端，再启用本机 MV 同步。');}
+    else if(error.status===401||error.status===403){$('#clock-help').textContent='请先点击“打开管理端”，在同一个浏览器完成登录，再启用本机时钟，即可同步手机。';if(!automatic)notice('本机时钟同步需要有效的管理会话。');}
     else{clockRetryAt=Date.now()+5000;$('#clock-help').textContent='本机同步正在重连，网络恢复后将自动重试。';if(!automatic&&!renew)notice(error.message||'同步时钟未就绪，请稍后重试。');}
     return false;
   }finally{
     clockClaiming=false;checkbox.disabled=false;$('#takeover-clock').disabled=false;
-    if(context!==client.showSlug&&localUrl&&!clockOptOut)claimClock(false,{automatic:true});
+    if(context!==client.showSlug&&!clockOptOut)claimClock(false,{automatic:true});
   }
 }
 $('#screen-clock').addEventListener('change',async()=>{
@@ -345,8 +412,8 @@ $('#enter-fullscreen').addEventListener('click',toggleFullscreen);$('#exit-fulls
 let wakeLock;
 async function keepAwake(){try{if(document.fullscreenElement&&!document.hidden&&navigator.wakeLock){wakeLock=await navigator.wakeLock.request('screen');}else if(wakeLock){await wakeLock.release();wakeLock=null;}}catch{/* Screen lock is optional; the presentation still works. */}}
 document.addEventListener('fullscreenchange',keepAwake);
-document.addEventListener('keydown',event=>{if(event.altKey||event.metaKey||event.ctrlKey||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||''))return;if(event.key.toLowerCase()==='f'){event.preventDefault();toggleFullscreen();}if(event.key.toLowerCase()==='m'){event.preventDefault();$('#local-mv').click();}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){video.pause();sendClock(true);stars.stop();}else{if(activeScene==='finale')stars.start();syncVideo();keepAwake();}});
+document.addEventListener('keydown',event=>{if(event.altKey||event.metaKey||event.ctrlKey||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||''))return;if(event.key.toLowerCase()==='f'){event.preventDefault();toggleFullscreen();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){video.pause();openingVideo.pause();sendClock(true);sendAudio(true);stars.stop();}else{if(activeScene==='finale')stars.start();if(activeScene==='opening')playOpening();syncVideo();syncAudio();keepAwake();}});
 client.addEventListener('change',render);
 client.addEventListener('connection',()=>{$('#screen-connection').textContent=({live:'● 已连接现场',polling:'● 兼容同步模式',offline:'○ 网络断开，正在等待恢复',reconnecting:'○ 正在重新连接',connecting:'○ 正在同步现场',paused:'○ 页面后台，暂停同步'})[client.connection]||'正在连接';if(client.live)syncVideo();});
 client.addEventListener('expired',()=>boot());client.addEventListener('show-changed',()=>{resultKey='';winnerKey='';boot();});
@@ -357,12 +424,13 @@ async function boot(){
   finally{booting=false;}
 }
 window.addEventListener('online',()=>{if(!client.state)boot();});
-window.addEventListener('pagehide',()=>{stars.stop();video.pause();});
+window.addEventListener('pagehide',()=>{stars.stop();video.pause();openingVideo.pause();stageAudio.pause();});
 setInterval(()=>{
   if(document.hidden)return;updateCountdown();
   if(activeScene==='finale'){syncVideo();sendClock();}
   else if(clockEnabled&&Date.now()-lastClaimAt>4000)claimClock(false,{automatic:true,renew:true});
-  if(localUrl&&!clockEnabled&&!clockOptOut&&clockRetryAt&&Date.now()>=clockRetryAt)claimClock(false,{automatic:true});
+  syncAudio();sendAudio();
+  if(!clockEnabled&&!clockOptOut&&clockRetryAt&&Date.now()>=clockRetryAt)claimClock(false,{automatic:true});
 },500);
 loadFinaleCues().then(data=>{if(data.title)document.title=data.title+' · 旦口现场大屏';});
 boot();

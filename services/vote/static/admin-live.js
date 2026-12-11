@@ -1,7 +1,7 @@
 import {$,$$,node,button,toast,dateText,errorMessage,openModal,closeModal} from './ui.js?v=7';
 import {finaleTime} from './finale.js?v=7';
 
-const MODE_NAMES={vote:'投票 / 导师砸蛋',standby:'全场待机',mentor_result:'导师鸡蛋揭晓',raffle:'小旦口游泳抽奖',finale:'片尾曲星空'};
+const MODE_NAMES={vote:'投票 / 导师砸蛋',standby:'全场待机',opening:'片头曲循环',mentor_result:'导师鸡蛋揭晓',raffle:'小旦口游泳抽奖',finale:'片尾曲星空'};
 const NICK_NAMES={active:'可展示',approved:'已通过',pending:'待审核',rejected:'已退回',unset:'未设置',legacy:'需更新格式'};
 const finite=(value,min,max)=>Math.min(max,Math.max(min,Number(value)||0));
 const timeLabel=seconds=>{const s=Math.max(0,Math.floor(seconds||0));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');};
@@ -40,6 +40,11 @@ export function initAdminLive(client,{act,confirm}){
     $('#finale-reset').disabled=!ready||live().mode!=='finale';
     $('#finale-prepare').disabled=!ready||running;
     $('#finale-seek-form button').disabled=!ready||live().mode!=='finale';
+    const audio=live().audio||{},audioBusy=Boolean(audio.requestedPlaying||audio.playing||audio.fadeUntil);
+    $('#audio-start').disabled=!ready||audioBusy;
+    $('#audio-fade-stop').disabled=!ready||!audioBusy;
+    $('#audio-stop').disabled=!ready||!audioBusy;
+    $('#audio-volume').disabled=!ready;
     $('#mentor-result-select').disabled=!ready||running;
     $('#mentor-result-form button').disabled=!ready||running||!$('#mentor-result-select').value;
     $('#audience-previous').disabled=audienceLoading||audienceOffset===0;
@@ -62,7 +67,7 @@ export function initAdminLive(client,{act,confirm}){
     $('#live-mode-status').textContent=hasLive()?'当前：'+(MODE_NAMES[mode]||mode)+' · 手机与大屏跟随后台':'当前服务器尚未启用现场互动，请更新后端后重试。';
     $$('[data-scene]').forEach(b=>{b.classList.toggle('is-current',b.dataset.scene===mode);b.setAttribute('aria-pressed',String(b.dataset.scene===mode));});
     $('[data-scene-tab="raffle"]').classList.toggle('is-current',mode==='raffle');
-    renderMentors();renderPrizes();renderRound();renderFinale();renderHome();availability();
+    renderMentors();renderPrizes();renderRound();renderFinale();renderAudio();renderHome();availability();
     if(!$('#panel-audience').hidden&&audienceLoadedFor!==showSlug&&!audienceLoading&&hasLive())loadAudience();
   }
   function renderHome(){
@@ -78,7 +83,8 @@ export function initAdminLive(client,{act,confirm}){
       $('#home-finale').open=mode==='finale';
     }
     $('#home-mentor-status').textContent=c?.role==='mentor'?c.name+' · '+(c.published?'鸡蛋数已公布':'准备揭晓鸡蛋数'):'选择导师，一键锁票并揭晓';
-    $('#home-finale-status').textContent=mode==='finale'?$('#finale-playing-status').textContent:'准备 MV，点击播放即同步手机';
+    $('#home-finale .fine-print').textContent='大屏首次点击“启用现场音频”后，再点击「全场播放」。手机跟随固定片尾视频实际播放，从第一拍同步。';
+    $('#home-finale-status').textContent=mode==='finale'?$('#finale-playing-status').textContent:'固定片尾媒体已就绪';
     $('#raffle-participants-panel').hidden=!raffle();
   }
   function renderMentors(){
@@ -192,6 +198,16 @@ export function initAdminLive(client,{act,confirm}){
     }
     renderTime();
   }
+  function renderAudio(){
+    const audio=live().audio||{};
+    const value=Math.round(Math.max(0,Math.min(1,Number(audio.volume??.8)))*100);
+    if(!$('#audio-volume').matches(':active')&&!$('#audio-volume').dataset.dirty)$('#audio-volume').value=String(value/100);
+    $('#audio-volume-value').textContent=value+'%';
+    const fading=Number(audio.fadeUntil)>client.now();
+    const status=fading?'正在减弱停止':audio.playing?'正在播放':audio.requestedPlaying?'等待大屏播放':Number(audio.position)>0?'已停止':'已停止';
+    $('#audio-status').textContent=status;
+    $('#audio-status').className='badge '+(audio.playing?'open':'pending');
+  }
   function renderRanges(){
     ['hue','saturation','density','speed'].forEach(key=>$('#finale-'+key+'-value').textContent=$('#finale-'+key).value+({hue:'°',saturation:'%',speed:'×'}[key]||''));
     const automatic=$('#finale-auto').value==='true';
@@ -207,7 +223,8 @@ export function initAdminLive(client,{act,confirm}){
     $('#finale-playing-status').className='badge '+(!stale&&f.playing?'open':'pending');
     $('#finale-time').textContent=timeLabel(position);
     $('#home-raffle-status').textContent=$('#raffle-round-status').textContent;
-    $('#home-finale-status').textContent=live().mode==='finale'?$('#finale-playing-status').textContent+' · '+timeLabel(position):'准备 MV，点击播放即同步手机';
+    $('#home-finale-status').textContent=live().mode==='finale'?$('#finale-playing-status').textContent+' · '+timeLabel(position):'固定片尾媒体已就绪';
+    renderAudio();
   }
   function reloadAudience(){++audienceRequest;audienceLoading=false;loadAudience();}
   async function loadAudience(){
@@ -338,10 +355,15 @@ export function initAdminLive(client,{act,confirm}){
     if(await act('raffle_select',{userIds:[...selectedIds]},'指定获奖名单已保存，开奖时生效')&&sameRound(token)){selectionDirty=false;renderRound();availability();}
   });
   $('#finale-prepare').addEventListener('click',()=>goMode('finale'));
-  $('#finale-play').addEventListener('click',()=>act('finale_transport',{command:'play'},'播放指令已发送，手机将跟随现场 MV 起播'));
+  $('#finale-play').addEventListener('click',()=>act('finale_transport',{command:'play'},'播放指令已发送，手机将跟随固定片尾起播'));
   $('#finale-pause').addEventListener('click',()=>act('finale_transport',{command:'pause'},'片尾曲已暂停'));
-  $('#finale-reset').addEventListener('click',()=>confirm('让片尾曲回到开头？','播放将暂停，手机星空和大屏 MV 都会回到起点。',()=>act('finale_transport',{command:'reset'},'片尾曲已回到开头')));
+  $('#finale-reset').addEventListener('click',()=>confirm('让片尾曲回到开头？','播放将暂停，手机星空和大屏视频都回到起点。',()=>act('finale_transport',{command:'reset'},'片尾曲已回到开头')));
   $('#finale-seek-form').addEventListener('submit',async event=>{event.preventDefault();const position=Number($('#finale-seek').value);if(Number.isFinite(position)&&position>=0&&position<=3600)await act('finale_transport',{command:'seek',position},'播放位置已同步');});
+  $('#audio-start').addEventListener('click',()=>act('audio_transport',{command:'start'},'开场音乐已开始播放'));
+  $('#audio-fade-stop').addEventListener('click',()=>act('audio_transport',{command:'fade_stop'},'开场音乐将在 3 秒内减弱停止'));
+  $('#audio-stop').addEventListener('click',()=>act('audio_transport',{command:'stop'},'开场音乐已立刻停止'));
+  $('#audio-volume').addEventListener('input',()=>{$('#audio-volume').dataset.dirty='true';$('#audio-volume-value').textContent=Math.round(Number($('#audio-volume').value)*100)+'%';});
+  $('#audio-volume').addEventListener('change',async()=>{const value=Number($('#audio-volume').value);if(await act('audio_transport',{command:'volume',volume:value},'音量已调整'))delete $('#audio-volume').dataset.dirty;});
   $('#finale-settings-form').addEventListener('input',()=>{$('#finale-settings-form').dataset.dirty='true';renderRanges();});
   $('#finale-settings-form').addEventListener('change',()=>{$('#finale-settings-form').dataset.dirty='true';renderRanges();});
   $$('[data-finale-offset]').forEach(button=>button.addEventListener('click',()=>{

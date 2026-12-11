@@ -15,7 +15,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .core import DomainError, compact, now_ms
 
-MODES = {"vote", "standby", "mentor_result", "raffle", "finale"}
+MODES = {"vote", "standby", "opening", "mentor_result", "raffle", "finale"}
 ACTIONS = {
     "live_mode": {"mode", "contestantId"},
     "live_settings": {"eggThresholds"},
@@ -26,6 +26,7 @@ ACTIONS = {
     "raffle_finish": {"userIds"},
     "finale_settings": {"settings"},
     "finale_transport": {"command", "position"},
+    "audio_transport": {"command", "volume"},
     "nickname_review": {"userId", "decision", "reason"},
 }
 POSTER_LIMIT = 3 * 1024 * 1024
@@ -67,6 +68,11 @@ def defaults() -> dict[str, Any]:
     return {
         "mode": "vote", "resultContestantId": None, "eggThresholds": [10, 30, 60],
         "prizes": [], "roundId": None,
+        "opening": {"asset": "/media/opening.mp4", "loop": True},
+        "audio": {"asset": "/media/opening.mp3", "playing": False,
+                   "requestedPlaying": False, "volume": 0.8, "position": 0,
+                   "startedAt": 0, "revision": 0, "fadeUntil": 0,
+                   "sourceId": "", "screenSeenAt": 0},
         "finale": {"bpm": 140.95, "rhythm": "straight", "hue": 225, "saturation": 78,
                    "density": 70, "speed": 1, "auto": True, "offsetMs": 0,
                    "playing": False, "requestedPlaying": False, "position": 0,
@@ -109,6 +115,7 @@ class LiveState:
         self.dirty: set[str] = set()
         self.last_flush = now_ms()
         self.clock_dirty = False
+        self.audio_dirty = False
         self.clock_source_id = ""
         self.clock_lease_at = 0
         self._names_cache = None
@@ -118,7 +125,13 @@ class LiveState:
         self.reload()
 
     def reload(self):
-        self.config = copy.deepcopy(self.store.meta.get("live", defaults()))
+        saved = self.store.meta.get("live", {})
+        base = defaults()
+        base.update(saved)
+        base["opening"] = {**defaults()["opening"], **saved.get("opening", {})}
+        base["audio"] = {**defaults()["audio"], **saved.get("audio", {})}
+        base["finale"] = {**defaults()["finale"], **saved.get("finale", {})}
+        self.config = copy.deepcopy(base)
         rid = self.config.get("roundId")
         old_id = self.round["id"] if getattr(self, "round", None) else None
         row = self.store.db.execute("SELECT * FROM raffle_rounds WHERE id=?", (rid,)).fetchone() if rid else None
@@ -133,6 +146,9 @@ class LiveState:
         if not hasattr(self, "finale") or self.finale["revision"] != self.config["finale"]["revision"]:
             self.finale = copy.deepcopy(self.config["finale"])
             self.clock_dirty = False
+        if not hasattr(self, "audio") or self.audio["revision"] != self.config["audio"]["revision"]:
+            self.audio = copy.deepcopy(self.config["audio"])
+            self.audio_dirty = False
 
     def save_config(self, value):
         self.store._set_meta("live", value)
@@ -152,6 +168,18 @@ class LiveState:
             result["clockStale"] = True
         else:
             result["clockStale"] = False
+        return result
+
+    def audio_view(self):
+        result = dict(self.audio)
+        stamp = now_ms()
+        if result.get("playing") and result.get("startedAt"):
+            result["position"] = min(14400, max(0, result.get("position", 0) + (stamp - result["startedAt"]) / 1000))
+        if result.get("fadeUntil") and stamp >= result["fadeUntil"]:
+            result["playing"] = False
+            result["requestedPlaying"] = False
+            result["fadeUntil"] = 0
+        result["volume"] = min(1, max(0, float(result.get("volume", 0.8))))
         return result
 
     def invalidate_names(self):
@@ -197,7 +225,8 @@ class LiveState:
     def view(self, admin=False):
         return {"mode": self.config["mode"], "resultContestantId": self.config["resultContestantId"],
                 "eggThresholds": self.config["eggThresholds"], "prizes": self.config["prizes"],
-                "raffle": self.raffle_view(admin), "finale": self.finale_view()}
+                "raffle": self.raffle_view(admin), "opening": dict(self.config["opening"]),
+                "audio": self.audio_view(), "finale": self.finale_view()}
 
     def progress_event(self):
         result = self.raffle_view()
@@ -262,19 +291,23 @@ class LiveState:
                 [(self.entries[uid]["updated_at"], self.entries[uid]["progress"], self.entries[uid]["sequence"], self.entries[uid]["claimed"], self.entries[uid]["round_id"], uid) for uid in self.dirty])
 
     def checkpoint(self):
-        if not self.dirty and not self.clock_dirty:
+        if not self.dirty and not self.clock_dirty and not self.audio_dirty:
             return
+        config = copy.deepcopy(self.config)
+        if self.clock_dirty:
+            config["finale"] = dict(self.finale)
+        if self.audio_dirty:
+            config["audio"] = dict(self.audio)
         with self.store.transaction():
             self.flush_entries()
-            if self.clock_dirty:
-                config = copy.deepcopy(self.config)
-                config["finale"] = dict(self.finale)
+            if self.clock_dirty or self.audio_dirty:
                 self.save_config(config)
         self.dirty.clear()
-        if self.clock_dirty:
+        if self.clock_dirty or self.audio_dirty:
             self.config = config
             self.store.meta["live"] = copy.deepcopy(config)
         self.clock_dirty = False
+        self.audio_dirty = False
         self.last_flush = now_ms()
 
     @staticmethod
@@ -512,6 +545,25 @@ class LiveState:
                           clockSource="screen" if screen_prepared else "server",
                           screenSeenAt=stamp if screen_prepared else 0, clockStale=False)
             config["finale"] = finale
+        elif action == "audio_transport":
+            command = payload.get("command")
+            if command not in {"start", "fade_stop", "stop", "volume"}:
+                raise DomainError(422, "invalid_input", "音频控制指令不正确。")
+            audio = self.audio_view()
+            stamp = now_ms()
+            if command == "volume":
+                audio["volume"] = number(payload.get("volume"), 0, 1, "音量")
+            elif command == "start":
+                audio.update(playing=False, requestedPlaying=True, position=0, startedAt=stamp, fadeUntil=0)
+            elif command == "fade_stop":
+                audio.update(requestedPlaying=False, playing=bool(audio.get("playing")), startedAt=stamp,
+                             fadeUntil=stamp + 3000)
+            else:
+                audio.update(playing=False, requestedPlaying=False, position=0, startedAt=stamp, fadeUntil=0,
+                             sourceId="", screenSeenAt=0)
+            audio["revision"] = int(audio.get("revision", 0)) + 1
+            config["audio"] = audio
+
         elif action == "nickname_review":
             uid = payload.get("userId")
             decision = payload.get("decision")
@@ -585,6 +637,32 @@ class LiveState:
         if transport_changed:
             self.store.limits.mark("screen-clock-transport", payload["sourceId"])
         return {"ok": True, "finale": self.finale_view(), **self.envelope()}
+
+    def report_audio(self, payload, admin_session):
+        if payload["revision"] != self.audio["revision"]:
+            raise DomainError(409, "stale_audio", "音频控制已更新，请同步后重试。")
+        stamp = now_ms()
+        source_id = payload["sourceId"]
+        self.store.limits.check("audio-clock", source_id, 700)
+        current_source = self.audio.get("sourceId", "")
+        if current_source and current_source != source_id and stamp - self.audio.get("screenSeenAt", 0) <= 10000:
+            raise DomainError(409, "audio_in_use", "另一台大屏正在播放音频。")
+        fade_until = int(self.audio.get("fadeUntil", 0) or 0)
+        fade_active = bool(fade_until and stamp < fade_until)
+        playing = bool(payload["playing"] and (self.audio["requestedPlaying"] or fade_active) and not payload.get("ended", False))
+        if fade_until and stamp >= fade_until:
+            playing = False
+        position = payload["position"]
+        sampled_at = payload.get("sampledAt")
+        if playing and sampled_at is not None and -250 <= stamp - sampled_at <= 2000:
+            position = min(14400, position + max(0, stamp - sampled_at) / 1000)
+        self.audio.update(sourceId=source_id, position=position, playing=playing,
+                         startedAt=stamp, screenSeenAt=stamp)
+        if payload.get("ended", False) or (fade_until and stamp >= fade_until):
+            self.audio.update(requestedPlaying=False, fadeUntil=0, sourceId="", screenSeenAt=0)
+        self.audio_dirty = True
+        self.store.limits.mark("audio-clock", source_id)
+        return {"ok": True, "audio": self.audio_view(), **self.envelope()}
 
 
 def save_poster(directory: Path, content: bytes) -> dict[str, Any]:

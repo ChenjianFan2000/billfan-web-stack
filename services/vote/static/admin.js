@@ -13,7 +13,7 @@ setupModals();
 const contestants=()=>client.state?.contestants||[];
 const getContestant=id=>contestants().find(c=>c.id===id);
 const current=()=>getContestant(client.state?.currentId);
-const actionNames={upsert_contestant:'保存选手',import_contestants:'批量导入',remove_contestant:'删除选手',select:'切换当前选手',open:'开启投票',lock:'锁定投票',lock_all:'全部锁票',set_status:'修改演出状态',publish:'调整票数展示',adjust:'调整票数',message:'管理员弹幕',delete_message:'删除弹幕',ban:'调整发言权限',settings:'修改活动设置',live_mode:'切换全场画面',live_settings:'设置鸡蛋画面梯度',nickname_review:'审核观众昵称',raffle_prize:'保存抽奖奖种',raffle_delete_prize:'删除奖种',raffle_start:'开始游泳抽奖',raffle_select:'指定获奖名单',raffle_finish:'结束抽奖',finale_settings:'调整片尾曲星空',finale_transport:'控制片尾曲播放'};
+const actionNames={upsert_contestant:'保存选手',import_contestants:'批量导入',remove_contestant:'删除选手',select:'切换当前选手',open:'开启投票',lock:'锁定投票',lock_all:'全部锁票',set_status:'修改演出状态',publish:'调整票数展示',adjust:'调整票数',message:'管理员弹幕',delete_message:'删除弹幕',ban:'调整发言权限',settings:'修改活动设置',live_mode:'切换全场画面',live_settings:'设置鸡蛋画面梯度',nickname_review:'审核观众昵称',raffle_prize:'保存抽奖奖种',raffle_delete_prize:'删除奖种',raffle_start:'开始游泳抽奖',raffle_select:'指定获奖名单',raffle_finish:'结束抽奖',finale_settings:'调整片尾曲星空',finale_transport:'控制片尾曲播放',audio_transport:'音控台控制'};
 
 function updateBusy(){
   $('#show-select').disabled=busy||showBusy||posterBusy;
@@ -174,6 +174,7 @@ function auditDescription(item){
   if(item.action==='live_settings')return '画面升级梯度：'+(d.eggThresholds||[]).join('、');
   if(item.action==='finale_transport')return ({play:'播放',pause:'暂停',seek:'跳转',reset:'回到开头'})[d.command]+(d.position!==undefined?' · '+d.position+' 秒':'');
   if(item.action==='finale_settings')return d.settings?.auto?'自动节奏与情绪':'手动星空 · '+(d.settings?.bpm||'')+' BPM';
+  if(item.action==='audio_transport')return ({start:'开始播放',fade_stop:'3 秒减弱停止',stop:'立刻停止',volume:'音量 '+Math.round(Number(d.volume||0)*100)+'%'}[d.command]||d.command);
   return name||'已同步到现场';
 }
 function renderAudit(){

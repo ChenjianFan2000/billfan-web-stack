@@ -6,6 +6,7 @@ umask 077
 SOURCE_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 INSTALL_ROOT=/opt/dankou-vote
 DATA_DIR=/var/lib/dankou-vote
+MEDIA_DIR="$DATA_DIR/media"
 CONFIG_DIR=/etc/dankou-vote
 ENV_FILE="$CONFIG_DIR/vote.env"
 SERVICE_FILE=/etc/systemd/system/dankou-vote.service
@@ -151,6 +152,14 @@ if ! getent passwd dankou-vote >/dev/null; then
     useradd --system --user-group --home-dir "$DATA_DIR" --shell /usr/sbin/nologin dankou-vote
 fi
 install -d -o dankou-vote -g dankou-vote -m 0700 "$DATA_DIR"
+# Nginx serves only the exact media aliases below. Keep the data directory
+# non-listable while allowing its worker to traverse to the public media files.
+chmod 0711 "$DATA_DIR"
+install -d -o root -g dankou-vote -m 0755 "$MEDIA_DIR"
+for media in opening.mp4 ending.mov opening.mp3; do
+    [[ -f "$MEDIA_DIR/$media" ]] || fail "Missing persistent stage media: $MEDIA_DIR/$media"
+    chmod 0644 "$MEDIA_DIR/$media"
+done
 
 # Exclusive create: reruns keep both secrets and all existing settings unchanged.
 python3 - "$ENV_FILE" <<'PY'
