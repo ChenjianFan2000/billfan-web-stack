@@ -41,7 +41,7 @@
 客户端仅对同 streamId、同 revision、更新 serverTime 的计数增量生效；否则等待完整状态或重连。
 开票、锁票、切换和公布等所有管理操作立即推送完整状态，不能被旧快照覆盖。
 锁票最终由事务内的状态与 epoch 裁决，网页的显示时间不能作为成功依据。
-切换选手默认不锁上一位，投票模式下所有 `voting=open` 的普通选手均可继续修改。导师仅在当前上台时可以送出鸡蛋，送达后不可撤回。待机、抽奖、片尾曲和结果模式均拒绝新投票。
+切换选手默认不锁上一位，投票模式下所有 `voting=open` 的普通选手均可继续修改。导师仅在当前上台时可以送出鸡蛋，送达后不可撤回。待机、抽奖、颁奖、片尾曲和结果模式均拒绝新投票。
 
 ## 管理员
 
@@ -147,15 +147,25 @@
 | action | 参数 |
 | --- | --- |
 | `nickname_review` | `userId,decision:"approve"|"reject",reason?:string`；退回需理由 |
-| `live_mode` | `mode:"vote"|"standby"|"mentor_result"|"raffle"|"finale"`；导师结果额外 `contestantId`，要求导师已锁票且已公布 |
+| `live_mode` | `mode:"vote"|"standby"|"opening"|"mentor_result"|"raffle"|"awards"|"finale"`；导师结果额外 `contestantId`，要求导师已锁票且已公布；`awards` 进入颁奖待机 |
 | `live_settings` | `eggThresholds:int[]`，1–8个正整数，严格递增 |
 | `raffle_prize` | `prize:{id?,name,description,duration:10..600,winnerCount:1..50,rankingBias:0..100}` |
 | `raffle_delete_prize` | `prizeId`；不能删除进行中的奖种 |
 | `raffle_start` | `prizeId`；创建新轮并切入抽奖，不能重开尚未结束的轮次 |
 | `raffle_select` | `userIds:string[]`；完整替换指定名单；新增者需活跃，已指定者可保留；人数不超过奖项名额 |
 | `raffle_finish` | `userIds?:string[]`；省略时使用已保存指定名单，传数组时同事务替换指定名单并开奖，空数组清空指定。自然到时由服务器结算 |
+| `award_save` | `award:{id?,name,contestantIds:string[],showVotes:boolean}`；创建或完整更新奖种，获奖者从本场演员选择 |
+| `award_delete` | `awardId`；删除当前展示的奖种后回到颁奖待机 |
+| `award_reorder` | `awardIds:string[]`；提交全部奖种 ID 的排列，不能重复、遗漏或包含未知 ID |
+| `award_select` | `awardId`；进入颁奖模式并直接展示指定奖种 |
+| `award_next` | 无额外参数；按已保存顺序展示下一奖种，待机时从第一项开始 |
+| `award_standby` | 无额外参数；进入颁奖待机并清除当前奖种 |
 | `finale_settings` | `settings:{bpm?,rhythm?,hue?,saturation?,density?,speed?,auto?,offsetMs?}` |
 | `finale_transport` | `command:"play"|"pause"|"seek"|"reset",position?:秒`；seek必填position |
+
+颁奖奖种与游泳抽奖奖种独立，每场最多 100 个颁奖奖种、每奖最多 50 位获奖演员，演员可为选手或导师。允许暂存没有获奖者的草稿，但展示或切到该奖种返回 `409 award_incomplete`；最后一项之后返回 `409 award_end`，不会循环或自动播放片尾。正在进行的游泳抽奖仍须先结束，才能进入颁奖模式。
+
+颁奖的 `showVotes` 独立于演员 `published`，开启时仅公开该奖种获奖者的当前显示总票数 `max(0, raw_votes + adjustment_total)`；关闭时奖种视图中的 `votes=null`，即使演员已在投票页公布票数也不在颁奖卡片显示。切换颁奖不会修改演员开锁票、公布状态或原始投票。未展示奖种的获奖配置只在管理员状态中出现。删除被颁奖奖种引用的演员会返回 `409 contestant_in_awards`，须先移除奖种中的引用。
 
 `rankingBias` 是有限数字，允许小数，默认 50。0 为完全等概率；0–100 之间按已确认进度的排名连续偏向领先者，同进度者权重相同；100 为严格按进度降序、加入时间升序、身份 ID 升序取前 N 位。开奖先保留已指定者，再按此规则抽取剩余名额且不重复。
 
@@ -185,6 +195,7 @@
     "eggThresholds": [10,30,60],
     "prizes": [],
     "raffle": null,
+    "awards": {"currentId": null, "currentAward": null},
     "finale": {
       "bpm": 140.95, "rhythm": "straight", "hue": 225,
       "saturation": 78, "density": 70, "speed": 1,
@@ -198,6 +209,8 @@
 ```
 
 `raffle` 非空时包含 `id/roundId,prizeId,prize,status,startedAt,endsAt,participants,peers,winners,finishedAt`。`peers` 最多12人；`winners` 仅结束后出现。管理员版本额外 `selectedUserIds`，完整参赛名单独立获取，不放入公共状态。
+
+`awards` 始终包含 `currentId/currentAward`；颁奖待机时两者为 `null`。正在颁奖时，`currentAward` 为 `{id,name,showVotes,winners:[{id,name,group,role,posterUrl,portraitUrl,posterFace,votes}]}`，只包含当前奖种，不包含原始票、调整明细或其他奖种。离开颁奖模式后公共状态的 `currentId/currentAward` 均为 `null`。管理员版本额外包含按颁奖顺序排列的 `items:[{id,name,contestantIds,showVotes}]`，并保留离开颁奖模式前的 `currentId`。奖种配置和当前选择持久化到本场 `live` 设置，完整 ZIP 导出包含这些设置与操作审计。
 
 新增SSE：
 

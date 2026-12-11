@@ -19,6 +19,7 @@ let activeScene='',noticeTimer,booting=false,bootTimer,bootAttempts=0;
 let mediaWaiting=false,playPending=false,clockEnabled=false,clockInFlight=false,lastClockAt=0;
 let appliedFinaleRevision=null,appliedFinaleShow='',lastMediaControl='',resultKey='',resultActorId='',scoreFrame=0;
 let raffleId='',winnerKey='',winnerPage=-1,winnersSince=0,performerKey='';
+let awardKey='',awardRenderKey='',awardSince=0;
 let clockClaiming=false,clockOptOut=false,lastClaimAt=0,clockPending=false,clockTimer=0,lastClockSignature='',clockShow='',clockRetryAt=0;
 let audioSourceId=requestId(),audioInFlight=false,lastAudioAt=0,audioTimer=0,audioPending=false,lastAudioControl='',lastAudioReport='',audioPlayPending=false,audioEnabled=false,audioFadeFrame=0;
 let openingPlayPending=false,activationPending=false,problemMedia=null,audioEndedControl='';
@@ -165,6 +166,10 @@ function setScene(name){
   }else if(name==='finale'){
     stars.start();appliedFinaleRevision=null;if(!clockOptOut&&!clockEnabled)claimClock(false,{automatic:true});
   }else stars.stop();
+  if(name!=='awards'){
+    awardKey='';awardRenderKey='';$('#award-winners').replaceChildren();
+    $('#award-name').textContent='';$('#award-page').textContent='';
+  }
   winnerKey='';winnerPage=-1;
 }
 function render(){
@@ -184,13 +189,62 @@ function render(){
   $('#admin-link').href='/admin'+(client.showSlug?'?show='+encodeURIComponent(client.showSlug):'');
   const mode=live().mode||'vote';
   const scene=mode==='vote'?(actor()?'performer':'standby'):mode==='mentor_result'?'result':mode;
-  setScene(['standby','performer','result','raffle','opening','finale'].includes(scene)?scene:'standby');
+  setScene(['standby','performer','result','raffle','opening','awards','finale'].includes(scene)?scene:'standby');
   if(activeScene==='performer')renderPerformer();
   if(activeScene==='result')renderResult();
   if(activeScene==='raffle')renderRaffle();
   if(activeScene==='opening')renderOpening();
+  if(activeScene==='awards')renderAwards();
   if(activeScene==='finale')renderFinale();
   renderAudio();
+}
+function renderAwards(){
+  const title=client.state?.title||client.state?.show?.title||'旦口喜剧大赛';
+  const eventTitle=$('#awards-event-title'),titleLength=Array.from(title).length;
+  eventTitle.textContent=title;
+  eventTitle.classList.toggle('long-title',titleLength>14);
+  eventTitle.classList.toggle('very-long-title',titleLength>24);
+  eventTitle.classList.toggle('extra-long-title',titleLength>42);
+  $('#award-event-label').textContent=title+' · 颁奖典礼';
+  const awards=live().awards||{},award=awards.currentId&&awards.currentAward?.id===awards.currentId?awards.currentAward:null;
+  $('#awards-standby').hidden=Boolean(award);$('#award-reveal').hidden=!award;
+  $('#scene-awards').setAttribute('aria-labelledby',award?'award-name':'awards-title');
+  $('#scene-awards').dataset.phase=award?'reveal':'standby';
+  if(!award){
+    awardKey='';awardRenderKey='';$('#award-name').textContent='';
+    $('#award-page').textContent='';$('#award-winners').replaceChildren();return;
+  }
+  const key=JSON.stringify([client.showSlug,award.id]);
+  if(key!==awardKey){awardKey=key;awardRenderKey='';awardSince=Date.now();}
+  const winners=Array.isArray(award.winners)?award.winners:[],pageSize=6;
+  const pages=Math.max(1,Math.ceil(winners.length/pageSize));
+  const page=Math.floor(Math.max(0,Date.now()-awardSince)/8000)%pages;
+  const selected=winners.slice(page*pageSize,(page+1)*pageSize);
+  const renderKey=JSON.stringify([key,award.name,award.showVotes,selected,page,pages,winners.length]);
+  if(renderKey===awardRenderKey)return;awardRenderKey=renderKey;
+  const name=$('#award-name');name.textContent=award.name||'现场奖项';
+  name.classList.toggle('long-title',Array.from(award.name||'').length>12);
+  name.classList.toggle('very-long-title',Array.from(award.name||'').length>24);
+  const grid=$('#award-winners');grid.replaceChildren();
+  grid.dataset.density=selected.length===1?'single':selected.length>3?'many':'normal';
+  grid.style.setProperty('--award-columns',String(Math.min(3,Math.max(1,selected.length))));
+  selected.forEach(winner=>{
+    const card=make('article','award-winner'),poster=make('img','award-winner-poster');
+    setImage(poster,winner.posterUrl||winner.portraitUrl,'/assets/mascot-sign.jpg');
+    poster.alt=(winner.name||'获奖演员')+'的演出海报';poster.decoding='async';
+    poster.addEventListener('error',()=>{setImage(poster,'/assets/mascot-sign.jpg');},{once:true});
+    const copy=make('div','award-winner-copy'),heading=make('h3','award-winner-name',winner.name||'获奖演员');
+    const nameLength=Array.from(winner.name||'').length;
+    heading.classList.toggle('long-name',nameLength>12);heading.classList.toggle('very-long-name',nameLength>24);
+    copy.append(heading);
+    if(award.showVotes===true&&typeof winner.votes==='number'&&Number.isFinite(winner.votes)&&winner.votes>=0){
+      const votes=make('p','award-winner-votes');votes.append(make('strong','',winner.votes.toLocaleString('zh-CN')),make('span','','票'));copy.append(votes);
+    }
+    card.append(poster,copy);grid.append(card);
+  });
+  if(!selected.length)grid.append(make('p','award-empty','掌声已就位，等待揭晓获奖者。'));
+  $('#award-page').textContent=pages>1?`第 ${page+1} / ${pages} 页 · 共 ${winners.length} 位获奖者 · 每 8 秒轮播`:'恭喜获奖，感谢你带来的快乐。';
+  replay(grid,'award-arriving');
 }
 function renderPerformer(){
   const current=actor();if(!current)return;
@@ -660,6 +714,7 @@ window.addEventListener('online',()=>{if(!client.state)boot();});
 window.addEventListener('pagehide',()=>{stars.stop();video.pause();openingVideo.pause();stageAudio.pause();});
 setInterval(()=>{
   if(document.hidden)return;updateCountdown();
+  if(activeScene==='awards')renderAwards();
   if(activeScene==='finale'){syncVideo();sendClock();}
   else if(clockEnabled&&Date.now()-lastClaimAt>4000)claimClock(false,{automatic:true,renew:true});
   syncAudio();sendAudio();

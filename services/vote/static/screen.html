@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#8a1711"><meta name="referrer" content="no-referrer">
   <title>现场大屏 · 旦口喜剧</title><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/screen.css?v=9"><script type="module" src="/screen.js?v=9"></script>
+  <link rel="stylesheet" href="/screen.css?v=10"><script type="module" src="/screen.js?v=10"></script>
 </head>
 <body>
   <header class="screen-tools" id="screen-tools">
@@ -49,6 +49,19 @@
         <div id="winner-overlay" class="winner-overlay" hidden><div class="winner-heading"><p class="screen-kicker">THE LUCK IS YOURS.</p><h2 id="winner-title">幸运，接住了！</h2><p id="winner-prize-name"></p></div><div id="winner-grid" class="winner-grid"></div><div class="winner-footer">结束后到台侧领取</div><div id="winner-confetti" class="winner-confetti" aria-hidden="true"></div></div>
       </section>
       <section id="scene-opening" class="scene opening-scene" hidden aria-label="片头曲循环"><video id="opening-video" class="opening-video" data-asset="/media/opening.mp4" loop playsinline preload="none" aria-label="片头 MV"></video></section>
+      <section id="scene-awards" class="scene awards-scene" hidden aria-labelledby="awards-title">
+        <div class="awards-rings" aria-hidden="true"></div><span class="awards-spark awards-spark-one" aria-hidden="true">✳</span><span class="awards-spark awards-spark-two" aria-hidden="true">✦</span>
+        <div id="awards-standby" class="awards-standby">
+          <div class="awards-standby-copy"><p class="screen-kicker">DANKOU COMEDY · AWARDS CEREMONY</p><h1 id="awards-title"><span id="awards-event-title">旦口喜剧大赛</span><strong>颁奖典礼</strong></h1><p class="awards-note">把掌声，送给今晚的闪耀。</p><span class="awards-ribbon">每一份快乐，都值得被记住 <span aria-hidden="true">✦</span></span></div>
+          <figure class="awards-mascot"><img src="/assets/mascot-sign.jpg" alt="小旦口为你喝彩"><figcaption>好笑的人，值得掌声。</figcaption></figure>
+        </div>
+        <div id="award-reveal" class="award-reveal" hidden>
+          <header class="award-heading"><p id="award-event-label" class="screen-kicker"></p><h2 id="award-name"></h2></header>
+          <div id="award-winners" class="award-winners" aria-label="本奖种获奖者"></div>
+          <p id="award-page" class="award-page"></p>
+        </div>
+        <div class="screen-bottom-line"><span>旦口喜剧 · 把掌声送给你</span><span>HERE'S TO EVERY LAUGH.</span></div>
+      </section>
       <section id="scene-finale" class="scene finale-scene" hidden aria-labelledby="finale-title">
         <canvas id="screen-stars" class="screen-stars" aria-hidden="true"></canvas><video id="local-video" class="local-video" data-asset="/media/ending.mp4" playsinline preload="none" hidden></video>
         <div id="finale-intro" class="finale-intro"><p class="screen-kicker">ONE LAST SONG. ALL OUR LAUGHS.</p><span class="finale-orbit" aria-hidden="true">✦</span><h1 id="finale-title">你就说<br><em>旦口不旦口</em></h1><p class="finale-credits">作词 / 作曲 · 范辰健</p><p class="finale-singers">演唱 · 范辰健、刘孜忆、殷铭、苏关月<br>梁悦凡、管惠文、车雨蒙、曲奕霖</p><p class="finale-wait" id="finale-wait">抬起手机，让我们成为同一片星空。</p></div>

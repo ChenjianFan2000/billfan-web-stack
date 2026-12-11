@@ -134,6 +134,85 @@ test('standby gives the current competition title its main heading and follows r
   }finally{h.close();}
 });
 
+test('awards standby follows the competition title and pauses the ending video',async()=>{
+  const h=await harness();try{
+    const $=s=>h.w.document.querySelector(s);
+    h.changeLive({mode:'finale',finale:{...h.client.state.live.finale,requestedPlaying:true,playing:true,revision:2}});
+    await pause(20);assert.equal($('#local-video').paused,false);
+    h.changeLive({mode:'awards',awards:{currentId:null,currentAward:null}});
+    assert.equal($('#projector-frame').dataset.scene,'awards');
+    assert.equal($('#scene-awards').hidden,false);assert.equal($('#scene-finale').hidden,true);
+    assert.equal($('#local-video').paused,true);assert.equal($('#opening-video').paused,true);
+    assert.equal($('#awards-standby').hidden,false);assert.equal($('#award-reveal').hidden,true);
+    assert.equal($('#awards-title').textContent,'测试旦口颁奖典礼');
+    assert.equal($('#scene-awards').getAttribute('aria-labelledby'),'awards-title');
+    h.client.update({title:'旦口喜剧大赛决赛'});
+    assert.equal($('#awards-event-title').textContent,'旦口喜剧大赛决赛');
+    const longTitle='旦口喜剧大赛'.repeat(12);
+    h.client.update({title:longTitle});
+    assert.equal($('#awards-event-title').textContent,longTitle);
+    assert($('#awards-event-title').classList.contains('extra-long-title'));
+    assert.deepEqual(h.errors,[]);
+  }finally{h.close();}
+});
+
+test('awards reveal uses explicit award scores, escapes names and removes hidden counts',async()=>{
+  const h=await harness();try{
+    const $=s=>h.w.document.querySelector(s);
+    const award={id:'a1',name:'最佳喜剧奖 <img src=x>',showVotes:true,winners:[
+      {id:'c1',name:'导师甲 <script>test</script>',posterUrl:'/media/posters/award.webp',votes:128},
+      {id:'c2',name:'演员乙',posterUrl:'',votes:0}
+    ]};
+    const show=()=>h.changeLive({mode:'awards',awards:{currentId:award.id,currentAward:award}});
+    show();
+    assert.equal($('#awards-standby').hidden,true);assert.equal($('#award-reveal').hidden,false);
+    assert.equal($('#scene-awards').getAttribute('aria-labelledby'),'award-name');
+    assert.equal($('#award-name').textContent,award.name);assert.equal($('#award-name img'),null);
+    assert.equal($('.award-winner-name').textContent,award.winners[0].name);
+    assert.equal($('#award-winners script'),null);
+    assert.deepEqual([...h.w.document.querySelectorAll('.award-winner-votes')].map(e=>e.textContent),['128票','0票']);
+    assert.equal(h.client.state.contestants[0].published,false,'award scores do not need to publish contestant scores');
+    const poster=$('.award-winner-poster');assert.match(poster.src,/award.webp$/);
+    poster.dispatchEvent(new h.w.Event('error'));assert.match(poster.src,/mascot-sign.jpg$/);
+    poster.dispatchEvent(new h.w.Event('error'));assert.match(poster.src,/mascot-sign.jpg$/);
+    award.showVotes=false;show();
+    assert.equal(h.w.document.querySelectorAll('.award-winner-votes').length,0);
+    assert(!$('#award-winners').textContent.includes('128'));
+    award.showVotes=true;award.winners[0].votes=null;award.winners[1].votes=undefined;show();
+    assert.equal(h.w.document.querySelectorAll('.award-winner-votes').length,0,'unavailable scores never become zero');
+    h.changeLive({mode:'awards',awards:{currentId:null,currentAward:null}});
+    assert.equal($('#awards-standby').hidden,false);assert.equal($('#award-winners').children.length,0);
+    assert.equal($('#award-name').textContent,'');assert.deepEqual(h.errors,[]);
+  }finally{h.close();}
+});
+
+test('awards paginate the full roster and restart from page one on award and show changes',async()=>{
+  const h=await harness();try{
+    const $=s=>h.w.document.querySelector(s);let clock=Date.now();h.w.Date.now=()=>clock;
+    const award={id:'a1',name:'今晚每一位带来快乐的演员都值得全场最热烈掌声的特别奖',showVotes:false,
+      winners:Array.from({length:50},(_,i)=>({id:'c'+i,name:'获奖演员'+i,posterUrl:'',votes:100+i}))};
+    const show=()=>h.changeLive({mode:'awards',awards:{currentId:award.id,currentAward:award}});
+    show();assert.equal($('#award-winners').children.length,6);
+    assert.equal($('.award-winner-name').textContent,'获奖演员0');assert.match($('#award-page').textContent,/第 1 \/ 9 页.*50/);
+    assert($('#award-name').classList.contains('very-long-title'));
+    clock+=8000;show();assert.equal($('.award-winner-name').textContent,'获奖演员6');assert.match($('#award-page').textContent,/第 2 \/ 9 页/);
+    award.winners[6].name='名字很长的双人喜剧演员组合'.repeat(3);show();
+    assert.equal($('.award-winner-name').textContent,award.winners[6].name);
+    assert($('.award-winner-name').classList.contains('very-long-name'));assert.match($('#award-page').textContent,/第 2 \/ 9 页/);
+    clock+=56000;show();assert.equal($('#award-winners').children.length,2);
+    assert.equal($('.award-winner-name').textContent,'获奖演员48');assert.match($('#award-page').textContent,/第 9 \/ 9 页/);
+    award.id='a2';show();assert.equal($('.award-winner-name').textContent,'获奖演员0');assert.match($('#award-page').textContent,/第 1 \/ 9 页/);
+    clock+=8000;show();assert.equal($('.award-winner-name').textContent,award.winners[6].name);
+    h.client.showSlug='next-show';show();assert.equal($('.award-winner-name').textContent,'获奖演员0');
+    clock+=8000;show();h.changeLive({mode:'awards',awards:{currentId:null,currentAward:null}});show();
+    assert.equal($('.award-winner-name').textContent,'获奖演员0','returning from ceremony standby starts at page one');
+    h.changeLive({mode:'standby'});assert.equal($('#award-winners').children.length,0);
+    h.changeLive({mode:'awards',awards:{currentId:'missing',currentAward:award}});
+    assert.equal($('#awards-standby').hidden,false,'a stale award cannot be displayed for a new selection');
+    assert.deepEqual(h.errors,[]);
+  }finally{h.close();}
+});
+
 test('one activation unlocks every media element in the same gesture and keeps requested audio playing',async()=>{
   const h=await harness();try{
     const $=s=>h.w.document.querySelector(s);h.setGestureRequired(true);

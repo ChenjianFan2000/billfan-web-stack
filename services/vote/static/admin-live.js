@@ -1,8 +1,9 @@
 import {$,$$,node,button,toast,dateText,errorMessage,openModal,closeModal} from './ui.js?v=9';
+import {initAdminAwards} from './admin-awards.js?v=10';
 import {finaleTime} from './finale.js?v=9';
 import {EGG_LEVELS, eggRanges, hasEggArtwork, applyEggArtwork} from './egg-art.js?v=9';
 
-const MODE_NAMES={vote:'投票 / 导师砸蛋',standby:'全场待机',opening:'片头曲循环',mentor_result:'导师鸡蛋揭晓',raffle:'小旦口游泳抽奖',finale:'片尾曲星空'};
+const MODE_NAMES={vote:'投票 / 导师砸蛋',standby:'全场待机',opening:'片头曲循环',mentor_result:'导师鸡蛋揭晓',raffle:'小旦口游泳抽奖',awards:'颁奖典礼',finale:'片尾曲星空'};
 const NICK_NAMES={active:'可展示',approved:'已通过',pending:'待审核',rejected:'已退回',unset:'未设置',legacy:'需更新格式'};
 const finite=(value,min,max)=>Math.min(max,Math.max(min,Number(value)||0));
 const timeLabel=seconds=>{const s=Math.max(0,Math.floor(seconds||0));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');};
@@ -26,6 +27,7 @@ export function initAdminLive(client,{act,confirm}){
   const context=()=>({slug:client.showSlug||client.state?.show?.slug||'default',epoch:client.contextEpoch,roundId});
   const sameContext=token=>token.slug===(client.showSlug||client.state?.show?.slug||'default')&&token.epoch===client.contextEpoch;
   const sameRound=token=>sameContext(token)&&token.roundId===roundId&&raffle()?.status==='running';
+  const awardControls=initAdminAwards(client,{act,confirm,canAct});
   const ruleLabel=p=>p?.rankingBias===undefined?'沿用旧概率梯度':Number(p.rankingBias)===0?'完全等概率':Number(p.rankingBias)===100?'严格取前 '+p.winnerCount+' 名':'排名倾向 '+Number(p.rankingBias)+' / 100';
 
   function setBusy(value){busy=value;availability();renderPlayers();}
@@ -57,6 +59,7 @@ export function initAdminLive(client,{act,confirm}){
     $('#audience-next').disabled=audienceLoading||audienceOffset+50>=audienceTotal;
     $('#refresh-audience').disabled=audienceLoading||!client.live;
     $$('[data-review]', $('#audience-list')).forEach(b=>b.disabled=!ready);
+    awardControls.availability();
   }
   function render(){
     if(!client.state)return;
@@ -73,10 +76,10 @@ export function initAdminLive(client,{act,confirm}){
     $('#open-stage-screen').href='/s/'+encodeURIComponent(slug)+'/screen';
     $('#inspect-actor-pack').hidden=slug!=='show-e13d592d';
     const mode=live().mode||'vote';
-    $('#live-mode-status').textContent=hasLive()?'当前：'+(MODE_NAMES[mode]||mode)+' · 手机与大屏跟随后台':'当前服务器尚未启用现场互动，请更新后端后重试。';
+    $('#live-mode-status').textContent=hasLive()?'当前：'+(MODE_NAMES[mode]||mode)+(mode==='awards'?' · 大屏跟随后台':' · 手机与大屏跟随后台'):'当前服务器尚未启用现场互动，请更新后端后重试。';
     $$('[data-scene]').forEach(b=>{b.classList.toggle('is-current',b.dataset.scene===mode);b.setAttribute('aria-pressed',String(b.dataset.scene===mode));});
     $('[data-scene-tab="raffle"]').classList.toggle('is-current',mode==='raffle');
-    renderMentors();renderPrizes();renderRound();renderFinale();renderAudio();renderHome();availability();
+    renderMentors();renderPrizes();renderRound();renderFinale();renderAudio();renderHome();awardControls.render();availability();
     if(!$('#panel-audience').hidden&&audienceLoadedFor!==showSlug&&!audienceLoading&&hasLive())loadAudience();
   }
   function renderHome(){

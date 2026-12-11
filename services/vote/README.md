@@ -10,11 +10,13 @@
 | --- | --- |
 | `/` | 当前选手、补充组别、投票/取消投票按钮、全场弹幕 |
 | `/players` | 全部演员、海报、选手/导师身份、投票记录、已公布的结果 |
-| `/screen`、`/s/<入口路径>/screen` | 电脑大屏、导师鸡蛋揭晓、游泳抽奖、固定片头循环和固定片尾媒体，全程跟随后台 |
+| `/screen`、`/s/<入口路径>/screen` | 电脑大屏、导师鸡蛋揭晓、游泳抽奖、比赛颁奖典礼、固定片头循环和固定片尾媒体，全程跟随后台 |
 | `/admin#key=管理员密码` | 管理入口；首次访问交换管理员 Cookie，随后移除地址中的密码 |
 | `/api/health` | 无需登录的健康检查 |
 
 管理端支持选手管理和批量导入、切换当前选手、单人开票/锁票、一键锁票、批量公布/隐藏票数、公开或隐藏的票数调整、醒目弹幕、删除弹幕、按时长禁言及解禁、CSV 导出和操作审计。
+
+片尾曲之前提供独立的颁奖典礼：管理员可配置奖种、勾选一位或多位获奖演员、按奖种选择是否展示票数，并拖动排序。现场支持按顺序切到下一奖种、直接跳转、返回显示「赛名＋颁奖典礼」的待机页。大屏沿用旦口品牌装饰，多人获奖自动分页；手机继续显示既有等待页。操作方法与保存规则见 [比赛颁奖典礼](LIVE_SHOW.md#比赛颁奖典礼)。
 
 ### 现场互动升级
 
@@ -309,7 +311,7 @@ VOTE_ALLOWED_ORIGINS=http://localhost:8020,http://127.0.0.1:8020 \
 测试与脚本语法检查：
 
 ```bash
-.venv-vote/bin/python -m pytest tests/test_vote.py tests/test_vote_shows.py tests/test_vote_live.py tests/test_vote_actor_packs.py tests/test_vote_media.py -q
+.venv-vote/bin/python -m pytest tests/test_vote.py tests/test_vote_shows.py tests/test_vote_live.py tests/test_vote_awards.py tests/test_vote_actor_packs.py tests/test_vote_media.py -q
 node --test tests/vote_client.test.mjs tests/vote_motion.test.mjs tests/vote_finale.test.mjs tests/vote_egg_art.test.mjs tests/vote_screen_cache.test.mjs
 bash -n scripts/deploy/deploy_vote.sh scripts/deploy/verify_vote.sh
 ```

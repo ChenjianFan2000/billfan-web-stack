@@ -16,7 +16,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from .core import DomainError, compact, now_ms
 from .media import stage_sources
 
-MODES = {"vote", "standby", "opening", "mentor_result", "raffle", "finale"}
+MODES = {"vote", "standby", "opening", "mentor_result", "raffle", "awards", "finale"}
 ACTIONS = {
     "live_mode": {"mode", "contestantId"},
     "live_settings": {"eggThresholds"},
@@ -25,6 +25,12 @@ ACTIONS = {
     "raffle_start": {"prizeId"},
     "raffle_select": {"userIds"},
     "raffle_finish": {"userIds"},
+    "award_save": {"award"},
+    "award_delete": {"awardId"},
+    "award_reorder": {"awardIds"},
+    "award_select": {"awardId"},
+    "award_next": set(),
+    "award_standby": set(),
     "finale_settings": {"settings"},
     "finale_transport": {"command", "position"},
     "audio_transport": {"command", "volume"},
@@ -36,6 +42,8 @@ PROGRESS_PER_SECOND = 6
 PROGRESS_BURST = 6
 ACTIVE_MS = 25000
 MAX_RACERS = 5000
+MAX_AWARDS = 100
+MAX_AWARD_WINNERS = 50
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS raffle_rounds (
@@ -69,6 +77,7 @@ def defaults() -> dict[str, Any]:
     return {
         "mode": "vote", "resultContestantId": None, "eggThresholds": [10, 30, 60],
         "prizes": [], "roundId": None,
+        "awards": {"items": [], "currentId": None},
         "opening": {"asset": "/media/opening.mp4", "loop": True},
         "audio": {"asset": "/media/opening.mp3", "playing": False,
                    "requestedPlaying": False, "volume": 0.8, "position": 0,
@@ -130,6 +139,7 @@ class LiveState:
         base = defaults()
         base.update(saved)
         base["opening"] = {**defaults()["opening"], **saved.get("opening", {})}
+        base["awards"] = {**defaults()["awards"], **saved.get("awards", {})}
         base["audio"] = {**defaults()["audio"], **saved.get("audio", {})}
         base["finale"] = {**defaults()["finale"], **saved.get("finale", {})}
         self.config = copy.deepcopy(base)
@@ -229,9 +239,36 @@ class LiveState:
         directory = getattr(self.store, "media_directory", Path(self.store.config.db_path).resolve().parent / "media")
         return stage_sources(directory)
 
+    def awards_view(self, admin=False):
+        """Only the award on stage is public; future winners stay in the admin view."""
+        awards = self.config["awards"]
+        on_stage = self.config["mode"] == "awards"
+        current_id = awards["currentId"] if on_stage or admin else None
+        current = next((item for item in awards["items"] if item["id"] == current_id), None) if on_stage else None
+        result = {"currentId": current_id, "currentAward": None}
+        if current:
+            winners = []
+            for identifier in current["contestantIds"]:
+                row = self.store.contestants.get(identifier)
+                if row is None:
+                    continue
+                winners.append({
+                    "id": row["id"], "name": row["name"], "group": row["group_name"],
+                    "role": row.get("role", "contestant"), "posterUrl": row.get("poster_url", ""),
+                    "portraitUrl": row.get("portrait_url", ""),
+                    "posterFace": json.loads(row.get("poster_face", '{"x":50,"y":28,"scale":1.5}')),
+                    "votes": max(0, row["raw_votes"] + row["adjustment_total"]) if current["showVotes"] else None,
+                })
+            result["currentAward"] = {"id": current["id"], "name": current["name"],
+                                      "showVotes": current["showVotes"], "winners": winners}
+        if admin:
+            result["items"] = copy.deepcopy(awards["items"])
+        return result
+
     def view(self, admin=False):
         return {"mode": self.config["mode"], "resultContestantId": self.config["resultContestantId"],
                 "eggThresholds": self.config["eggThresholds"], "prizes": self.config["prizes"],
+                "awards": self.awards_view(admin),
                 "raffle": self.raffle_view(admin), "opening": {**self.config["opening"], "asset": self.stage_sources()["opening"]},
                 "audio": self.audio_view(), "finale": self.finale_view()}
 
@@ -406,6 +443,28 @@ class LiveState:
                 raise DomainError(409, "raffle_inactive", "新增指定获奖者须为本轮活跃观众，请刷新名单。")
         self.store.db.execute("UPDATE raffle_rounds SET selected_ids=? WHERE id=?", (compact(identifiers), self.round["id"]))
 
+    @staticmethod
+    def require_award(config, identifier):
+        if not isinstance(identifier, str) or not identifier:
+            raise DomainError(422, "invalid_input", "颁奖奖种编号格式不正确。")
+        item = next((item for item in config["awards"]["items"] if item["id"] == identifier), None)
+        if item is None:
+            raise DomainError(404, "award_not_found", "这个颁奖奖种不存在。")
+        return item
+
+    def enter_awards(self, config, identifier):
+        if self.round and self.round["status"] == "running":
+            raise DomainError(409, "raffle_running", "请先结束本轮抽奖再切换模式。")
+        if identifier is not None:
+            item = self.require_award(config, identifier)
+            if not item["contestantIds"]:
+                raise DomainError(409, "award_incomplete", "请先为这个奖种选择获奖演员。")
+            for contestant_id in item["contestantIds"]:
+                self.store._require_contestant(contestant_id)
+        config["awards"]["currentId"] = identifier
+        config["mode"] = "awards"
+        config["finale"] = self.paused_finale()
+
     def action(self, action, payload, effects):
         """Validate and write in the caller's admin transaction; reload only after commit."""
         config = copy.deepcopy(self.config)
@@ -424,6 +483,8 @@ class LiveState:
                 config["resultContestantId"] = row["id"]
             if mode != "finale":
                 config["finale"] = self.paused_finale()
+            if mode == "awards":
+                config["awards"]["currentId"] = None
             config["mode"] = mode
         elif action == "live_settings":
             thresholds = payload.get("eggThresholds")
@@ -502,6 +563,61 @@ class LiveState:
                 self.store.db.execute("INSERT INTO audit(action,admin_session,detail,created_at) VALUES ('raffle_select',?,?,?)",
                     (effects["adminSession"], compact({"roundId": self.round["id"], "userIds": payload["userIds"], "atFinish": True}), now_ms()))
             self.finish_in_transaction(effects["adminSession"])
+        elif action == "award_save":
+            value = payload.get("award")
+            if not isinstance(value, dict) or set(value) - {"id", "name", "contestantIds", "showVotes"}:
+                raise DomainError(422, "invalid_input", "颁奖奖种信息格式不正确。")
+            identifier = value.get("id")
+            if identifier is not None:
+                self.require_award(config, identifier)
+            elif len(config["awards"]["items"]) >= MAX_AWARDS:
+                raise DomainError(422, "award_limit", "最多可设置 100 个颁奖奖种。")
+            identifiers = value.get("contestantIds", [])
+            if (not isinstance(identifiers, list) or len(identifiers) > MAX_AWARD_WINNERS
+                    or any(not isinstance(item, str) or not item for item in identifiers)
+                    or len(set(identifiers)) != len(identifiers)):
+                raise DomainError(422, "invalid_input", "每个奖种最多选择 50 位获奖演员，且不能重复。")
+            for contestant_id in identifiers:
+                self.store._require_contestant(contestant_id)
+            show_votes = value.get("showVotes", False)
+            if type(show_votes) is not bool:
+                raise DomainError(422, "invalid_input", "是否展示颁奖票数需为布尔值。")
+            if identifier is not None and identifier == config["awards"]["currentId"] and config["mode"] == "awards" and not identifiers:
+                raise DomainError(409, "award_incomplete", "正在颁发的奖种须保留获奖演员，请先切回颁奖待机。")
+            award = {"id": identifier or "award_" + secrets.token_urlsafe(8),
+                     "name": self.store.clean_text(value.get("name"), 60, "颁奖奖种名称"),
+                     "contestantIds": identifiers, "showVotes": show_votes}
+            config["awards"]["items"] = ([award if item["id"] == identifier else item for item in config["awards"]["items"]]
+                                           if identifier else config["awards"]["items"] + [award])
+            effects["awardId"] = award["id"]
+        elif action == "award_delete":
+            item = self.require_award(config, payload.get("awardId"))
+            config["awards"]["items"] = [entry for entry in config["awards"]["items"] if entry["id"] != item["id"]]
+            if config["awards"]["currentId"] == item["id"]:
+                config["awards"]["currentId"] = None
+        elif action == "award_reorder":
+            identifiers = payload.get("awardIds")
+            items = {item["id"]: item for item in config["awards"]["items"]}
+            if (not isinstance(identifiers, list) or any(not isinstance(item, str) for item in identifiers)
+                    or len(identifiers) != len(items) or set(identifiers) != set(items)):
+                raise DomainError(422, "invalid_input", "颁奖顺序必须包含全部奖种，且每个奖种只出现一次。")
+            config["awards"]["items"] = [items[identifier] for identifier in identifiers]
+        elif action == "award_select":
+            item = self.require_award(config, payload.get("awardId"))
+            self.enter_awards(config, item["id"])
+        elif action == "award_next":
+            if self.round and self.round["status"] == "running":
+                raise DomainError(409, "raffle_running", "请先结束本轮抽奖再切换模式。")
+            identifiers = [item["id"] for item in config["awards"]["items"]]
+            if not identifiers:
+                raise DomainError(409, "award_required", "请先配置颁奖奖种。")
+            current = config["awards"]["currentId"]
+            next_index = identifiers.index(current) + 1 if current in identifiers else 0
+            if next_index >= len(identifiers):
+                raise DomainError(409, "award_end", "已是最后一个奖种，可返回颁奖待机或切换片尾曲。")
+            self.enter_awards(config, identifiers[next_index])
+        elif action == "award_standby":
+            self.enter_awards(config, None)
         elif action == "finale_settings":
             values = payload.get("settings")
             allowed = {"bpm", "rhythm", "hue", "saturation", "density", "speed", "auto", "offsetMs"}

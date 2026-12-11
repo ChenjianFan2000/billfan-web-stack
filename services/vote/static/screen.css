@@ -77,3 +77,60 @@
 .cache-status-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;color:#756447;margin-top:12px}
 .cache-status-row progress{width:min(280px,100%);height:10px;accent-color:var(--red)}
 .media-blocked{z-index:40}
+
+/* Award ceremony: a title card, then up to six complete portraits per page. */
+.awards-scene{background:radial-gradient(ellipse at 86% 90%,#ffda65 0,transparent 58%),linear-gradient(120deg,#fff8e4,#ffefbb);color:var(--ink)}
+.awards-scene:before{content:"";position:absolute;inset:2%;border:1px solid #b4653425;pointer-events:none}
+.awards-rings{position:absolute;right:-16%;top:-12%;width:67%;aspect-ratio:1;border:1px solid #b9532926;border-radius:50%;box-shadow:0 0 0 5cqw #d8994310,0 0 0 10cqw #d899430c}
+.awards-spark{position:absolute;color:#b43a23;opacity:.16;line-height:1;pointer-events:none}
+.awards-spark-one{right:7%;top:12%;font-size:11cqw;transform:rotate(15deg)}
+.awards-spark-two{left:3%;bottom:8%;font-size:7cqw;transform:rotate(-12deg)}
+.awards-standby-copy{position:absolute;left:8%;top:24%;width:69%;z-index:2}
+.awards-standby-copy>.screen-kicker{font-size:.85cqw;color:#9e6843;letter-spacing:.24em;margin-bottom:3cqh}
+#awards-title{margin:0;line-height:1.2;font-weight:950;letter-spacing:-.03em;color:var(--red)}
+#awards-event-title{display:block;font-size:5.3cqw;text-wrap:balance;overflow-wrap:anywhere;line-height:1.3}
+#awards-event-title.long-title{font-size:4.3cqw}
+#awards-event-title.very-long-title{font-size:3cqw}
+#awards-event-title.extra-long-title{font-size:2.3cqw}
+#awards-title strong{display:block;width:fit-content;font-size:7.6cqw;line-height:1.15;margin:1.4cqh 0 2cqh;letter-spacing:.035em;text-shadow:.12cqw .15cqw 0 #fffdf3}
+.awards-note{font-size:1.4cqw;color:#8b4b2e;margin:2.2cqh 0 2.4cqh;letter-spacing:.12em}
+.awards-ribbon{display:inline-flex;align-items:center;gap:2cqw;border:1px solid #c57d42;border-radius:100px;padding:.9cqh 1.4cqw;font-size:.95cqw;color:#935329;background:#fff9df99}
+.awards-ribbon span{color:#ae3c22;font-size:1.4cqw}
+.awards-mascot{position:absolute;right:5.5%;bottom:16%;width:17%;margin:0;padding:1.2%;background:#fffcf0;border:1px solid #e6ca82;border-radius:.9cqw;box-shadow:.8cqw .8cqw 0 #aa3b1b18;transform:rotate(7deg)}
+.awards-mascot img{display:block;width:100%;mix-blend-mode:multiply}
+.awards-mascot figcaption{text-align:center;font-size:.7cqw;margin:1.2cqh 0 .4cqh;color:#9e5e37}
+.projector-frame[data-scene="awards"] .event-label{display:none}
+.award-heading{position:absolute;top:15%;left:8%;right:8%;text-align:center;z-index:2}
+.award-heading .screen-kicker{font-size:.9cqw;letter-spacing:.1em;color:#9b6742;margin:0 0 1.1cqh;line-height:1.4;overflow-wrap:anywhere}
+.award-heading h2{margin:0;font-size:4.7cqw;font-weight:950;line-height:1.12;letter-spacing:.025em;color:var(--red);overflow-wrap:anywhere;text-wrap:balance}
+.award-heading h2.long-title{font-size:3.3cqw}
+.award-heading h2.very-long-title{font-size:2.25cqw}
+.award-winners{position:absolute;top:36%;bottom:15%;left:8%;right:8%;display:grid;grid-template-columns:repeat(var(--award-columns,1),minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:1.6cqh 1.4cqw;z-index:2}
+.award-winner{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;min-width:0;padding:1.7cqh 1.5cqw;border:1px solid #dcb56b;border-radius:1cqw;background:#fffaf0db;box-shadow:0 .6cqh 0 #a64a1312}
+.award-winner-poster{display:block;width:100%;height:28cqh;object-fit:contain;min-height:0;border-radius:.4cqw}
+.award-winner-copy{text-align:center;min-width:0;width:100%}
+.award-winner-name{font-size:2.4cqw;line-height:1.25;color:var(--red);font-weight:900;margin:1.1cqh 0 0;overflow-wrap:anywhere;text-wrap:balance}
+.award-winner-name.long-name{font-size:1.65cqw}
+.award-winner-name.very-long-name{font-size:1.25cqw}
+.award-winner-votes{display:flex;align-items:baseline;justify-content:center;gap:.45cqw;margin:.75cqh 0 0;color:#9b622f;line-height:1.1}
+.award-winner-votes strong{font-size:2.6cqw;font-weight:950;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.award-winner-votes span{font-size:1cqw}
+.award-winners[data-density="many"] .award-winner{display:grid;grid-template-columns:30% minmax(0,1fr);align-items:center;gap:1cqw;padding:1.3cqh 1.2cqw}
+.award-winners[data-density="many"] .award-winner-poster{height:19cqh;max-height:100%}
+.award-winners[data-density="many"] .award-winner-name{font-size:1.9cqw;margin:0}
+.award-winners[data-density="many"] .award-winner-name.long-name{font-size:1.3cqw}
+.award-winners[data-density="many"] .award-winner-name.very-long-name{font-size:1cqw}
+.award-winners[data-density="many"] .award-winner-votes strong{font-size:2cqw}
+.award-winners[data-density="single"]{left:18%;right:18%}
+.award-winners[data-density="single"] .award-winner{display:grid;grid-template-columns:40% minmax(0,1fr);gap:3cqw;padding:2cqh 3cqw}
+.award-winners[data-density="single"] .award-winner-poster{height:44cqh}
+.award-winners[data-density="single"] .award-winner-name{font-size:4.6cqw;margin:0;line-height:1.2}
+.award-winners[data-density="single"] .award-winner-name.long-name{font-size:3cqw}
+.award-winners[data-density="single"] .award-winner-name.very-long-name{font-size:2cqw}
+.award-winners[data-density="single"] .award-winner-votes{margin-top:3cqh;gap:.75cqw}
+.award-winners[data-density="single"] .award-winner-votes strong{font-size:6cqw}
+.award-winners[data-density="single"] .award-winner-votes span{font-size:1.5cqw}
+.award-empty{grid-column:1/-1;align-self:center;text-align:center;font-size:2cqw;color:#a97044}
+.award-page{position:absolute;left:10%;right:10%;bottom:9.1%;text-align:center;font-size:.85cqw;color:#a16c40;letter-spacing:.07em;margin:0;z-index:2}
+.award-winners.award-arriving{animation:screenSceneIn .4s ease-out both}
+@media(prefers-reduced-motion:reduce){.award-winners.award-arriving{animation:none!important}}

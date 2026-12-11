@@ -714,7 +714,10 @@ class VoteStore:
                 raise DomainError(409, "revision_conflict", "另一位管理员已更新状态，请检查最新信息后重试。", state=self.state(admin=True))
             detail = {key: value for key, value in payload.items() if key not in base_keys}
             if action in ACTIONS:
-                self.live.action(action, payload, {**effects, "adminSession": admin_session})
+                live_effects = {**effects, "adminSession": admin_session}
+                self.live.action(action, payload, live_effects)
+                if action == "award_save":
+                    detail["awardId"] = live_effects["awardId"]
                 if action == "nickname_review":
                     effects["profileUserId"] = payload["userId"]
                     from .live import display_name
@@ -742,6 +745,8 @@ class VoteStore:
                 has_adjustments = self.db.execute("SELECT 1 FROM adjustments WHERE contestant_id=? LIMIT 1", (row["id"],)).fetchone()
                 if row["id"] == self.meta["current_id"] or has_votes or has_adjustments:
                     raise DomainError(409, "contestant_in_use", "当前选手或已有投票/调整记录的选手不能删除。")
+                if any(row["id"] in item["contestantIds"] for item in self.live.config["awards"]["items"]):
+                    raise DomainError(409, "contestant_in_awards", "这位演员已被颁奖奖种引用，请先修改对应奖种。")
                 self.db.execute("DELETE FROM contestants WHERE id=?", (row["id"],))
             elif action == "select":
                 row = self._require_contestant(payload.get("contestantId"))
