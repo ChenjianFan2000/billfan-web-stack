@@ -22,6 +22,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import observations as obs
 from .live import POSTER_LIMIT, audience, save_poster
+from .media import STAGE_TYPES, public_file, screen_assets
 from .shows import ShowRegistry
 from .core import (
     ADMIN_SECONDS,
@@ -135,7 +136,7 @@ class SafetyMiddleware:
                     b"referrer-policy": b"no-referrer",
                     b"x-frame-options": b"DENY",
                     b"permissions-policy": b"camera=(), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self), magnetometer=(self)",
-                    b"content-security-policy": b"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+                    b"content-security-policy": b"default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
                 }
                 if path.startswith("/api/") or path.startswith("/admin"):
                     extra[b"cache-control"] = b"no-store"
@@ -446,6 +447,12 @@ def create_app(config: Config | None = None) -> FastAPI:
                 "streamId": current.stream_id, "mode": current.live.config["mode"],
                 "activeSlug": registry(request).active}
 
+    @application.get("/api/screen/assets")
+    async def screen_asset_manifest(request: Request) -> dict[str, Any]:
+        # No viewer identity or admin cookie is needed to prepare a projection.
+        shows = registry(request)
+        return screen_assets(runtime(request).store, shows.poster_directory, shows.media_directory, STATIC_DIR)
+
     @application.post("/api/session")
     async def session(payload: SessionPayload, request: Request, response: Response) -> dict[str, Any]:
         if request.query_params.get("entry") == "root" and request.query_params.get("show") not in {None, registry(request).active}:
@@ -727,6 +734,15 @@ def create_app(config: Config | None = None) -> FastAPI:
         if not path.is_file():
             raise DomainError(404, "poster_not_found", "海报不存在。")
         return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "public,max-age=31536000,immutable"})
+
+    @application.api_route("/media/{filename}", methods=["GET", "HEAD"], include_in_schema=False)
+    async def stage_media(filename: str, request: Request) -> FileResponse:
+        # Nginx serves these exact files in production. This fallback also makes
+        # local rehearsals and app-only deployments honor MIME, HEAD and Range.
+        path = public_file(registry(request).media_directory, filename) if filename in STAGE_TYPES else None
+        if path is None:
+            raise DomainError(404, "media_not_found", "固定媒体尚未安装，请先完成媒体部署。")
+        return FileResponse(path, media_type=STAGE_TYPES[filename], headers={"Cache-Control": "public,max-age=3600"})
 
     @application.get("/api/admin/events")
     async def admin_events(request: Request) -> StreamingResponse:

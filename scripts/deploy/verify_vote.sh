@@ -8,7 +8,7 @@ log() { printf '[dankou-vote/verify] %s\n' "$*"; }
 check_health() {
     curl --fail --silent --show-error "$@" | python3 -c 'import json,sys; value=json.load(sys.stdin); sys.exit(0 if value.get("ok") is True and value.get("service")=="dankou-vote" else 1)'
 }
-for cmd in curl nginx systemctl python3; do
+for cmd in curl nginx systemctl python3 ffmpeg ffprobe; do
     command -v "$cmd" >/dev/null || { log "Missing command: $cmd"; exit 1; }
 done
 [[ "$(id -u)" == 0 ]] || { log 'Run with sudo to inspect configuration and service status.'; exit 1; }
@@ -41,11 +41,19 @@ PY
 
 log 'Checking backend health.'
 check_health --max-time 5 http://127.0.0.1:8020/api/health
+python3 "$ROOT/scripts/vote/prepare_media.py" --media-dir /var/lib/dankou-vote/media --check
 log 'Checking HTTPS on this machine (DNS-independent).'
 check_health --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/health"
 for route in / /players /admin /screen /s/default/screen /assets/finale-cues.json /api/clock; do
     curl --fail --silent --show-error --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN$route" >/dev/null
     log "OK $route"
+done
+log 'Checking pre-cache manifest and complete browser media availability.'
+curl --fail --silent --show-error --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/screen/assets" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert not v["missing"], v["missing"]; assert v["stage"]["finale"]=="/media/ending.mp4"; assert v["stage"]["opening"]=="/media/opening.web.mp4"'
+for media in opening.web.mp4 ending.mp4 opening.mp3; do
+    media_headers="$(curl --fail --silent --show-error --max-time 10 --range 0-31 --resolve "$DOMAIN:443:127.0.0.1" --dump-header - --output /dev/null "https://$DOMAIN/media/$media")"
+    printf '%s' "$media_headers" | python3 -c 'import sys; s=sys.stdin.read().lower(); assert " 206 " in s and "content-range: bytes 0-31/" in s and ("content-type: video/mp4" in s or "content-type: audio/mpeg" in s)'
+    log "OK Range /media/$media"
 done
 screen_headers="$(curl --fail --silent --show-error --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" --dump-header - --output /dev/null "https://$DOMAIN/screen")"
 printf '%s' "$screen_headers" | python3 -c 'import sys; s=sys.stdin.read().lower(); sys.exit(0 if "media-src" in s and "blob:" in s and "gyroscope=(self)" in s and "accelerometer=(self)" in s else 1)'

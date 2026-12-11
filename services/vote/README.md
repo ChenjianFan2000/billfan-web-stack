@@ -61,11 +61,11 @@ https://vote.billfan.cn/admin#key=YOUR_ADMIN_PASSWORD
 
 将 `vote.billfan.cn` 的 A 记录指向已有服务器的公网 IPv4。只有服务器确实提供 IPv6 时才添加 AAAA 记录。公网 80/443 端口需要可访问；80 端口用于证书验证和跳转 HTTPS。
 
-服务器需要 Linux + systemd、现有 Nginx、Python 3.10 或以上，以及 curl、flock、git、certbot 和 Python venv。Debian/Ubuntu 可按需安装缺失组件：
+服务器需要 Linux + systemd、现有 Nginx、Python 3.10 或以上，以及 curl、flock、git、certbot、Python venv 和带 `ffprobe`、`libx264`、AAC 编码器的 FFmpeg。FFmpeg 仅在部署时准备并验证媒体，运行中的投票服务不执行转码。Debian/Ubuntu 可按需安装缺失组件：
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y python3-venv curl git certbot util-linux
+sudo apt-get install -y python3-venv curl git certbot util-linux ffmpeg
 ```
 
 服务器可以访问 Python 包源，以安装 `services/vote/requirements.txt` 中锁定的依赖：FastAPI 0.162.0、Starlette 1.7.0、Pydantic 2.14.3、Uvicorn 0.54.0。四个固定版本均声明支持 Python 3.10 或以上；安装时其余依赖由 pip 按实际解释器版本解析。脚本只建立投票服务专属虚拟环境，不升级主站的 Python 依赖。
@@ -85,7 +85,7 @@ bash scripts/deploy/deploy_vote.sh --email YOUR_EMAIL
 
 脚本执行以下步骤：
 
-1. 检查现有 Nginx 配置并取得部署互斥锁。
+1. 检查现有 Nginx 配置并取得部署互斥锁；校验持久媒体原件，保留 `opening.mp4`、`ending.mov`、`opening.mp3`，生成浏览器兼容的 `opening.web.mp4` 和 `ending.mp4`。需要时转换为 H.264 / AAC，并将 MP4 索引放到文件开头；首次完整解码通过才继续。缺失文件、缺少音轨、无法解码或转码失败会中止部署，不会把不可播放素材标记为成功。
 2. 建立独立账户 `dankou-vote` 和运行目录；首次随机生成管理员密码及签名密钥。重复部署保留它们。
 3. 将源码复制到新的版本目录，建立独立虚拟环境并安装依赖。
 4. 使用 SQLite 在线备份 API 备份已有数据库，包含 WAL 中已经提交的数据；备份后保持数据库及 WAL/SHM 文件归专用服务账户所有。
@@ -129,6 +129,8 @@ bash scripts/deploy/verify_vote.sh
 ```
 
 每次更新产生一个新版本目录，并保留上一个成功版本链接。投票状态在版本目录之外，更新不会清空选手、票数、观众身份、弹幕或审计数据。选择比赛间歇更新；重启期间流会短暂断开，客户端随后取得最新快照。
+
+媒体准备的首次转码可能需要数分钟，应在演出前部署。后续会比对原件和已验证副本的 SHA-256，未变化的媒体不重复转码。也可在更新前单独执行 `python3 scripts/vote/prepare_media.py --media-dir /var/lib/dankou-vote/media`；加 `--check` 则只检查已准备文件。`verify_vote.sh` 还会检查大屏素材清单和三个播放文件的 MIME / HTTP Range。转换保留原始时间轴，防止片尾手机节奏因剪辑时长改变而偏离；现场浏览器实际出声与音画延迟仍应通过大屏试听验收。
 
 ## 目录与配置
 
@@ -307,12 +309,12 @@ VOTE_ALLOWED_ORIGINS=http://localhost:8020,http://127.0.0.1:8020 \
 测试与脚本语法检查：
 
 ```bash
-.venv-vote/bin/python -m pytest tests/test_vote.py tests/test_vote_shows.py tests/test_vote_live.py tests/test_vote_actor_packs.py -q
-node --test tests/vote_client.test.mjs tests/vote_motion.test.mjs tests/vote_finale.test.mjs tests/vote_egg_art.test.mjs
+.venv-vote/bin/python -m pytest tests/test_vote.py tests/test_vote_shows.py tests/test_vote_live.py tests/test_vote_actor_packs.py tests/test_vote_media.py -q
+node --test tests/vote_client.test.mjs tests/vote_motion.test.mjs tests/vote_finale.test.mjs tests/vote_egg_art.test.mjs tests/vote_screen_cache.test.mjs
 bash -n scripts/deploy/deploy_vote.sh scripts/deploy/verify_vote.sh
 ```
 
-Node 测试覆盖前端状态隔离、动作检测与授权、片尾时间和节奏曲线。另有实际 HTML / ES modules 的 DOM 集成测试，模拟 Fetch、SSE、传感器及媒体，覆盖公众页、后台、抽奖竞态和大屏。运行方式：
+Node 测试覆盖前端状态隔离、动作检测与授权、片尾时间和节奏曲线，以及完整素材缓存、版本更新、断网复用和 Range 读取。另有实际 HTML / ES modules 的 DOM 集成测试，模拟 Fetch、SSE、传感器及媒体，覆盖公众页、后台、抽奖竞态和大屏。运行方式：
 
 ```bash
 cd tests/vote-dom && npm ci && npm test

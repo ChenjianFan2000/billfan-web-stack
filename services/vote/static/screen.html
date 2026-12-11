@@ -4,25 +4,27 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#8a1711"><meta name="referrer" content="no-referrer">
   <title>现场大屏 · 旦口喜剧</title><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/screen.css?v=8"><script type="module" src="/screen.js?v=8"></script>
+  <link rel="stylesheet" href="/screen.css?v=9"><script type="module" src="/screen.js?v=9"></script>
 </head>
 <body>
   <header class="screen-tools" id="screen-tools">
     <div class="tools-title"><strong>旦口 · 现场大屏</strong><span id="screen-connection" role="status">正在连接现场…</span><a id="admin-link" href="/admin" target="_blank" rel="noopener">打开管理端 ↗</a></div>
     <div class="local-media-setup">
-      <div class="media-intro"><span class="setup-number">01</span><div><strong>片头、片尾与音频已固定配置</strong><small>大屏自动读取现场媒体；片头循环播放，后台音控台控制开场音乐。</small></div></div>
+      <div class="media-intro"><span class="setup-number">01</span><div><strong>开场前，先准备现场素材</strong><small>提前缓存完整视频、音乐和海报，再启用音频并进入全屏。</small></div></div>
+      <button id="cache-assets" class="tool-button" type="button">① 缓存全部素材</button>
       <button id="activate-media" class="tool-button" type="button">② 启用现场音频</button>
       <button id="enter-fullscreen" class="tool-button primary" type="button">③ 进入全屏 ↗</button>
     </div>
-    <div class="media-status-row"><span id="local-mv-status">片头：/media/opening.mp4 · 片尾：/media/ending.mov · 音频：开场音乐</span><button id="takeover-clock" class="tool-button" type="button" hidden>接管本机同步时钟</button><label class="screen-clock"><input id="screen-clock" type="checkbox">以本机时钟同步片尾节奏</label></div>
-    <p id="clock-help" class="clock-help">首次使用请在大屏点击一次“启用现场音频”，之后后台可远程开始、减弱停止或立刻停止。观众端无需操作。</p>
+    <div class="cache-status-row"><span id="cache-status" role="status">正在检查本机素材缓存…</span><progress id="cache-progress" max="100" value="0" hidden aria-label="素材缓存进度"></progress></div>
+    <div class="media-status-row"><span id="local-mv-status">片头：/media/opening.mp4 · 片尾：/media/ending.mp4 · 音频：开场音乐</span><button id="takeover-clock" class="tool-button" type="button" hidden>接管本机同步时钟</button><label class="screen-clock"><input id="screen-clock" type="checkbox">以本机时钟同步片尾节奏</label></div>
+    <p id="clock-help" class="clock-help">先缓存全部素材，再在大屏点击一次“启用现场音频”。片头与片尾均保留原声，后台音控台单独控制开场音乐。</p>
   </header>
   <main class="projection" id="projection" aria-label="现场大屏">
     <div class="projector-frame" id="projector-frame" data-scene="standby">
       <div class="screen-masthead"><div class="screen-brand"><img src="/assets/brand-logo.jpg" alt="旦口喜剧"><span>DANKOU<br><small>COMEDY CLUB</small></span></div><div class="event-label"><i></i><span id="event-title">旦口喜剧现场</span></div></div>
       <section id="scene-standby" class="scene standby-scene" aria-labelledby="standby-title">
         <div class="standby-rings" aria-hidden="true"></div><span class="giant-star" aria-hidden="true">✳</span>
-        <div class="standby-copy"><p class="screen-kicker">EVERY LAUGH COUNTS.</p><h1 id="standby-title">今晚的快乐，<br><em>一起发生。</em></h1><p class="standby-note">手机准备好，好戏马上开场。</p><div class="standby-capsule"><span class="live-light"></span>笑声，正在连接</div></div>
+        <div class="standby-copy"><p class="screen-kicker">DANKOU COMEDY · LIVE</p><h1 id="standby-title">旦口喜剧大赛</h1><p class="standby-note">今晚的快乐，一起发生。<span>手机准备好，好戏马上开场。</span></p><div class="standby-capsule"><span class="live-light"></span>笑声，正在连接</div></div>
         <figure class="standby-mascot"><img src="/assets/mascot-jump.jpg" alt="旦口玩偶"><figcaption>小旦口已就位 <span>✦</span></figcaption></figure>
         <div class="screen-bottom-line"><span>旦口喜剧 · 把笑声留在现场</span><span>THE STAGE IS YOURS.</span></div>
       </section>
@@ -46,19 +48,19 @@
         <div class="raffle-legend"><span id="raffle-players">等待观众加入</span><span>展示部分玩家 · 向前游，幸运更近一点</span></div>
         <div id="winner-overlay" class="winner-overlay" hidden><div class="winner-heading"><p class="screen-kicker">THE LUCK IS YOURS.</p><h2 id="winner-title">幸运，接住了！</h2><p id="winner-prize-name"></p></div><div id="winner-grid" class="winner-grid"></div><div class="winner-footer">结束后到台侧领取</div><div id="winner-confetti" class="winner-confetti" aria-hidden="true"></div></div>
       </section>
-      <section id="scene-opening" class="scene opening-scene" hidden aria-label="片头曲循环"><video id="opening-video" class="opening-video" src="/media/opening.mp4" autoplay muted loop playsinline preload="auto"></video><div class="opening-overlay"><p class="screen-kicker">WELCOME TO DANKOU</p><h1>好戏<br><em>马上开场</em></h1><span>片头曲循环播放</span></div></section>
+      <section id="scene-opening" class="scene opening-scene" hidden aria-label="片头曲循环"><video id="opening-video" class="opening-video" data-asset="/media/opening.mp4" loop playsinline preload="none" aria-label="片头 MV"></video></section>
       <section id="scene-finale" class="scene finale-scene" hidden aria-labelledby="finale-title">
-        <canvas id="screen-stars" class="screen-stars" aria-hidden="true"></canvas><video id="local-video" class="local-video" src="/media/ending.mov" playsinline preload="metadata" hidden></video>
+        <canvas id="screen-stars" class="screen-stars" aria-hidden="true"></canvas><video id="local-video" class="local-video" data-asset="/media/ending.mp4" playsinline preload="none" hidden></video>
         <div id="finale-intro" class="finale-intro"><p class="screen-kicker">ONE LAST SONG. ALL OUR LAUGHS.</p><span class="finale-orbit" aria-hidden="true">✦</span><h1 id="finale-title">你就说<br><em>旦口不旦口</em></h1><p class="finale-credits">作词 / 作曲 · 范辰健</p><p class="finale-singers">演唱 · 范辰健、刘孜忆、殷铭、苏关月<br>梁悦凡、管惠文、车雨蒙、曲奕霖</p><p class="finale-wait" id="finale-wait">抬起手机，让我们成为同一片星空。</p></div>
-        <div id="media-blocked" class="media-blocked" hidden><strong id="media-blocked-title">请点击一次启用现场音频</strong><p id="media-blocked-copy">浏览器需要大屏本地一次点击，之后后台音控台即可远程控制。</p><button id="resume-media" class="tool-button primary" type="button">启用现场音频</button></div>
         <div id="media-paused" class="media-paused" hidden>已暂停 · 等待后台继续</div>
       </section>
-      <audio id="stage-audio" src="/media/opening.mp3" preload="auto"></audio>
+      <div id="media-blocked" class="media-blocked" hidden><strong id="media-blocked-title">请点击一次启用现场音频</strong><p id="media-blocked-copy">浏览器需要大屏本地一次点击，之后后台音控台即可远程控制。</p><button id="resume-media" class="tool-button primary" type="button">启用现场音频</button></div>
+      <audio id="stage-audio" data-asset="/media/opening.mp3" preload="none"></audio>
       <div id="screen-notice" class="screen-notice" hidden role="status"></div>
       <button id="exit-fullscreen" class="exit-fullscreen" type="button" title="退出全屏（Esc）">退出全屏 ↙</button>
     </div>
   </main>
-  <footer class="screen-help">后台切换后，本页自动跟随。快捷键：<kbd>F</kbd> 全屏 / 退出 · 片头循环播放 · 片尾与音控台使用服务器固定媒体。</footer>
+  <footer class="screen-help">后台切换后，本页自动跟随。快捷键：<kbd>F</kbd> 全屏 / 退出 · 片头循环播放 · 开场前缓存，现场本机播放。</footer>
   <noscript>请开启 JavaScript 后使用大屏。</noscript>
 </body>
 </html>

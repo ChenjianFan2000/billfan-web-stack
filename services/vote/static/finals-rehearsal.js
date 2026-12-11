@@ -1,4 +1,4 @@
-import {eggLevel, eggRanges, eggThresholds, applyEggArtwork} from './egg-art.js?v=8';
+import {eggLevel, eggRanges, eggThresholds, applyEggArtwork} from './egg-art.js?v=9';
 
 const $ = selector => document.querySelector(selector);
 const assetRoot = '/assets/finals-2026/';

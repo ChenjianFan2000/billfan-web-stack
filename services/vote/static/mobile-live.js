@@ -1,8 +1,8 @@
-import {$, node, toast, errorMessage} from './ui.js?v=8';
-import {MotionInput} from './motion.js?v=8';
-import {applyPortrait} from './portrait.js?v=8';
-import {feedback, reduceMotion} from './effects.js?v=8';
-import {eggLevel, applyEggArtwork} from './egg-art.js?v=8';
+import {$, node, toast, errorMessage} from './ui.js?v=9';
+import {MotionInput} from './motion.js?v=9';
+import {applyPortrait} from './portrait.js?v=9';
+import {feedback, reduceMotion} from './effects.js?v=9';
+import {eggLevel, applyEggArtwork} from './egg-art.js?v=9';
 
 const motionMessages = {
   idle: '点击启用体感，跟着现场一起动起来。', checking: '请允许访问动作与方向，然后轻轻晃动测试。',
@@ -29,7 +29,7 @@ export class LiveMobile {
     this.panel = node('section', 'live-interaction'); this.panel.id = 'live-interaction'; this.panel.hidden = true;
     this.panel.innerHTML = `
       <header class="interaction-heading"><span class="interaction-brand">旦口 · LIVE</span><button class="live-nickname" type="button">我的昵称</button></header>
-      <section class="live-wait live-view" data-view="wait" hidden><span class="live-orbit" aria-hidden="true">✳</span><p class="eyebrow">A LITTLE BREAK. MORE LAUGHS.</p><h1>好戏，还在继续。</h1><p class="wait-message">跟着主持人的节奏，一起等待下一份快乐。</p><img src="/assets/mascot-sign.jpg" alt="旦口吉祥物" width="130" height="150"></section>
+      <section class="live-wait live-view" data-view="wait" hidden><span class="live-orbit" aria-hidden="true">✳</span><p class="eyebrow">旦口 · 喜剧现场</p><h1 class="wait-title">旦口喜剧大赛</h1><p class="wait-message">好戏，还在继续。跟着主持人的节奏，一起等待下一份快乐。</p><img src="/assets/mascot-sign.jpg" alt="旦口吉祥物" width="130" height="150"></section>
       <section class="mentor-result-mobile live-view" data-view="result" hidden aria-labelledby="phone-result-name">
         <p class="eyebrow">ALL YOUR LOVE, IN EGGS.</p><p class="phone-result-kicker">导师谢幕 · 快乐认证</p>
         <h1 id="phone-result-name">等待导师结果</h1>
@@ -51,7 +51,7 @@ export class LiveMobile {
         <canvas class="phone-stars" aria-hidden="true"></canvas>
         <button class="finale-reveal" type="button" aria-label="显示星海控制" aria-controls="finale-phone-controls" aria-expanded="true"></button>
         <div class="phone-finale-caption"><p class="eyebrow">ONE SONG. ONE OCEAN OF STARS.</p><span class="finale-star-mark" aria-hidden="true">✦</span><h1>举起这一点星光<br>我们就是星海</h1><p class="finale-song-title">《你就说旦口不旦口》</p><p class="finale-play-status" role="status">等待主持人播放片尾曲</p><button class="join-finale" type="button">举起手机 · 点亮星海 <span aria-hidden="true">↗</span></button><p class="finale-brightness-hint">屏幕亮一些，今晚我们都发光。</p></div>
-        <div id="finale-phone-controls" class="finale-tools"><div class="finale-tool-row"><button class="text-button enable-motion" type="button">开启晃动感应</button><button class="text-button finale-calm" type="button" aria-pressed="false">减弱动效</button></div><p class="motion-status" role="status"></p><p class="finale-touch-hint">轻划屏幕也能拨动星海 · 轻点唤回控制</p></div>
+        <div id="finale-phone-controls" class="finale-tools"><div class="finale-tool-row"><button class="text-button finale-calm" type="button" aria-pressed="false">减弱动效</button></div><p class="finale-touch-hint">星海跟随现场音乐流动 · 轻划拨动星光 · 轻点唤回控制</p></div>
       </section>`;
     $('.public-main')?.append(this.panel);
     this.mentor = node('section', 'mentor-interaction'); this.mentor.hidden = true;
@@ -73,7 +73,7 @@ export class LiveMobile {
     $('.vote-area')?.after(this.mentor);
     this.panel.querySelector('.live-nickname').addEventListener('click', editNickname);
     [this.panel, this.mentor].forEach(root => root.querySelectorAll('.enable-motion').forEach(button => button.addEventListener('click', () => {
-      if (this.mode === 'finale') this.revealFinaleControls();
+      if (this.mode === 'finale') return;
       this.sensor.setActive(true); this.sensor.request();
     })));
     $('.arm-egg', this.mentor).addEventListener('click', () => this.arm());
@@ -114,7 +114,6 @@ export class LiveMobile {
         $('.egg-float', this.mentor).style.setProperty('--tilt-y', (y * 17).toFixed(1) + 'px');
         $('.egg-float', this.mentor).style.setProperty('--tilt-r', (x * 19).toFixed(1) + 'deg');
       }
-      if (this.mode === 'finale' && !this.finaleTouching) this.starfield?.setMotion(x, y);
     };
     this.sensor.addEventListener('tilt', tilt); this.sensor.addEventListener('frame', tilt);
     this.tickTimer = setInterval(() => this.tick(), 250);
@@ -237,7 +236,6 @@ export class LiveMobile {
       if (this.eggReplay !== replay || !this.eggContextMatches(replay)) return;
       this.replayPhase = 'hit'; this.mentor.classList.add('hit');
       $('.egg-replay-caption', this.mentor).textContent = '闪躲未遂，好笑到裂开！';
-      try { navigator.vibrate?.([25, 30, 45]); } catch (_) { /* Optional haptics. */ }
       this.renderMentor();
       this.replayTimer = setTimeout(finish, reduceMotion() ? 0 : 1000);
     }, reduceMotion() ? 0 : 1060);
@@ -516,7 +514,7 @@ export class LiveMobile {
     this.updateFinaleControls();
     try {
       if (!this.starfield) {
-        this.finaleImport ||= import('./finale.js?v=8');
+        this.finaleImport ||= import('./finale.js?v=9');
         const {Starfield} = await this.finaleImport;
         if (this.mode !== 'finale' || document.hidden) return;
         this.starfield ||= new Starfield($('.phone-stars', this.panel), {mobile: true, seed: this.client.state?.me?.id || 'audience'});
@@ -529,9 +527,6 @@ export class LiveMobile {
   }
   renderMotion() {
     [this.panel, this.mentor].forEach(root => root.querySelectorAll('.motion-status').forEach(p => { p.textContent = motionMessages[this.sensor.status] || motionMessages.idle; }));
-    $('.finale-tools .motion-status', this.panel).textContent = this.sensor.status === 'idle' ? '开启晃动感应，让星光随着你的手轻轻流动。' :
-      this.sensor.status === 'ready' ? '晃动感应已就绪 · 一起轻轻摇摆' : motionMessages[this.sensor.status] || motionMessages.idle;
-    if (this.mode === 'finale' && ['denied', 'unsupported', 'no-data', 'insecure'].includes(this.sensor.status)) this.revealFinaleControls();
   }
   renderMentorResult() {
     const state = this.client.state, live = state?.live || {};
@@ -562,7 +557,10 @@ export class LiveMobile {
         this.starfield?.stop(); this.starfield?.setMotion(0, 0); this.finaleTouching = false;
         this.finaleAwakeWanted = false; this.releaseFinaleWakeLock();
         if (document.fullscreenElement === this.finalePanel) { try { document.exitFullscreen?.()?.catch?.(() => {}); } catch (_) { /* Optional fullscreen. */ } }
-      } else { this.finaleUiUntil = Date.now() + 6500; this.finaleKeyboardFocus = false; }
+      } else {
+        this.finaleUiUntil = Date.now() + 6500; this.finaleKeyboardFocus = false;
+        this.starfield?.setMotion(0, 0); this.finaleTouching = false;
+      }
     }
     this.panel.hidden = mode === 'vote';
     document.body.classList.toggle('live-takeover', mode !== 'vote');
@@ -573,10 +571,14 @@ export class LiveMobile {
       feedback(view, 'enter', {duration: 480});
     }
     $('.live-nickname', this.panel).textContent = (state.me?.username || '我的昵称') + ' · 修改';
-    $('.wait-message', this.panel).textContent = mode === 'mentor_result' ? '导师的快乐认证已经送到，请看现场大屏！' : '跟着主持人的节奏，一起等待下一份快乐。';
+    $('.wait-title', this.panel).textContent = state.title || state.show?.title || '旦口喜剧大赛';
+    $('.wait-message', this.panel).textContent = mode === 'mentor_result' ? '导师的快乐认证已经送到，请看现场大屏！' : '好戏，还在继续。跟着主持人的节奏，一起等待下一份快乐。';
     this.renderMentor();
     if (mode === 'mentor_result') this.renderMentorResult();
-    this.sensor.setActive(isMentor(this.contestant()) && mode === 'vote' || ['raffle','finale'].includes(mode));
+    // Sensors belong only to the explicitly enabled games. In the finale the
+    // shared song controls the sea; accelerometer and orientation updates must
+    // not fight one another or keep moving a phone held up by the audience.
+    this.sensor.setActive(isMentor(this.contestant()) && mode === 'vote' || mode === 'raffle');
     if (mode === 'raffle') this.renderRaffle();
     if (mode === 'finale') this.renderFinale();
   }

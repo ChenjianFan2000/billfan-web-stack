@@ -14,6 +14,7 @@ from typing import Any
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .core import DomainError, compact, now_ms
+from .media import stage_sources
 
 MODES = {"vote", "standby", "opening", "mentor_result", "raffle", "finale"}
 ACTIONS = {
@@ -73,7 +74,7 @@ def defaults() -> dict[str, Any]:
                    "requestedPlaying": False, "volume": 0.8, "position": 0,
                    "startedAt": 0, "revision": 0, "fadeUntil": 0,
                    "sourceId": "", "screenSeenAt": 0},
-        "finale": {"bpm": 140.95, "rhythm": "straight", "hue": 225, "saturation": 78,
+        "finale": {"asset": "/media/ending.mp4", "bpm": 140.95, "rhythm": "straight", "hue": 225, "saturation": 78,
                    "density": 70, "speed": 1, "auto": True, "offsetMs": 0,
                    "playing": False, "requestedPlaying": False, "position": 0,
                    "startedAt": 0, "revision": 0, "clockSource": "server", "screenSeenAt": 0},
@@ -158,6 +159,7 @@ class LiveState:
 
     def finale_view(self):
         result = dict(self.finale)
+        result["asset"] = self.stage_sources()["finale"]
         stamp = now_ms()
         if result["clockSource"] == "screen" and stamp - result["screenSeenAt"] > 8000:
             # Never keep phones racing ahead of a stalled/disconnected projection.
@@ -172,6 +174,7 @@ class LiveState:
 
     def audio_view(self):
         result = dict(self.audio)
+        result["asset"] = self.stage_sources()["audio"]
         stamp = now_ms()
         if result.get("playing") and result.get("startedAt"):
             result["position"] = min(14400, max(0, result.get("position", 0) + (stamp - result["startedAt"]) / 1000))
@@ -222,10 +225,14 @@ class LiveState:
             result["selectedUserIds"] = json.loads(self.round["selected_ids"])
         return result
 
+    def stage_sources(self):
+        directory = getattr(self.store, "media_directory", Path(self.store.config.db_path).resolve().parent / "media")
+        return stage_sources(directory)
+
     def view(self, admin=False):
         return {"mode": self.config["mode"], "resultContestantId": self.config["resultContestantId"],
                 "eggThresholds": self.config["eggThresholds"], "prizes": self.config["prizes"],
-                "raffle": self.raffle_view(admin), "opening": dict(self.config["opening"]),
+                "raffle": self.raffle_view(admin), "opening": {**self.config["opening"], "asset": self.stage_sources()["opening"]},
                 "audio": self.audio_view(), "finale": self.finale_view()}
 
     def progress_event(self):

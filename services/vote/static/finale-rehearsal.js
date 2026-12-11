@@ -1,5 +1,5 @@
 /* Local-only audition: no live show client, identity, control API or media upload. */
-import {Starfield, loadFinaleCues, choreographyAt} from './finale.js?v=8';
+import {Starfield, loadFinaleCues, choreographyAt} from './finale.js?v=9';
 
 const $=selector=>document.querySelector(selector);
 const audio=$('#rehearsal-audio'),play=$('#rehearsal-play'),slider=$('#rehearsal-seek');

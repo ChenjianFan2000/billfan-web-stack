@@ -1,6 +1,6 @@
 /* One shared musical score. Phones render locally: no microphone, audio download,
  * frame broadcasts, or accumulated animation clocks. */
-import {OceanRenderer} from './ocean-renderer.js?v=8';
+import {OceanRenderer} from './ocean-renderer.js?v=9';
 
 let cuePromise;
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,Number(value)||0));
@@ -11,7 +11,7 @@ const fallbackCues={version:2,duration:183.856,bpm:141,cues:[],beats:[],hits:[],
 export function loadFinaleCues(){
   if(!cuePromise){
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),9000);
-    cuePromise=fetch('/assets/finale-cues.json?v=8',{cache:'force-cache',signal:controller.signal})
+    cuePromise=fetch('/assets/finale-cues.json?v=9',{cache:'force-cache',signal:controller.signal})
       .then(response=>{if(!response.ok)throw new Error('节奏文件未就绪');return response.json();})
       .then(data=>{
         if(![1,2].includes(data.version)||!Array.isArray(data.cues)||!data.cues.length||
@@ -176,7 +176,8 @@ function seedNumber(seed){
 export class Starfield{
   constructor(canvas,{mobile=false,seed='dankou'}={}){
     this.canvas=canvas;this.mobile=mobile;this.running=false;this.final={};this.now=()=>Date.now();
-    this.cues=fallbackCues;this.motion={x:0,y:0};this.frame=0;this.lastFrame=0;this.destroyed=false;
+    this.cues=fallbackCues;this.motion={x:0,y:0};this.motionTarget={x:0,y:0};this.motionAt=0;
+    this.frame=0;this.lastFrame=0;this.destroyed=false;
     this.reduced=typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.renderer=new OceanRenderer(canvas,{mobile,seed:seedNumber(seed)});
     this.ctx=this.renderer.ctx;this.quality=1;this.slowFrames=0;
@@ -209,12 +210,22 @@ export class Starfield{
     loadFinaleCues().then(cues=>{if(!this.destroyed)this.cues=cues;}).finally(()=>{this.loading=false;});
   }
   update(finale,serverNowMsFn){this.final=finale||{};if(typeof serverNowMsFn==='function')this.now=serverNowMsFn;}
-  setMotion(x,y){this.motion={x:clamp(x,-1,1),y:clamp(y,-1,1)};}
+  setMotion(x,y){this.motionTarget={x:clamp(x,-1,1),y:clamp(y,-1,1)};}
   start(){if(this.running||this.destroyed)return;this.running=true;this.lastFrame=0;this.resize();this.frame=requestAnimationFrame(this.tick);}
-  stop(){this.running=false;cancelAnimationFrame(this.frame);}
+  stop(){
+    this.running=false;cancelAnimationFrame(this.frame);
+    this.motion={x:0,y:0};this.motionTarget={x:0,y:0};this.motionAt=0;
+  }
   destroy(){this.stop();this.destroyed=true;this.observer?.disconnect();globalThis.removeEventListener?.('resize',this.resize);globalThis.document?.removeEventListener('visibilitychange',this.visibility);this.renderer.destroy();}
   draw(){
     if(this.cues===fallbackCues&&Date.now()>=this.cueRetryAt)this.fetchCues();
+    // Touch parallax eases toward the finger and back to centre on release.
+    // This local easing never changes the shared song position or drum timing.
+    const stamp=globalThis.performance?.now?.()??Date.now();
+    const elapsed=this.motionAt?clamp(stamp-this.motionAt,0,80):1000/30;
+    this.motionAt=stamp;
+    const amount=1-Math.exp(-elapsed/160);
+    for(const axis of ['x','y'])this.motion[axis]=mix(this.motion[axis],this.motionTarget[axis],amount);
     const seconds=finaleTime(this.final,this.now())-(Number(this.final.offsetMs)||0)/1000;
     const state=choreographyAt(this.cues,seconds,this.final);
     this.renderer.draw(state,{reduced:this.reduced,motion:this.motion,saturation:clamp(this.final.saturation??78,0,100)/100,

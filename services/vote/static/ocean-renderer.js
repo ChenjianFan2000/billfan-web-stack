@@ -64,8 +64,9 @@ void main(){
   float clock=u_travel*(1.-u_reduced);
   float kick=u_kick*(1.-u_reduced),snare=u_snare*(1.-u_reduced);
   float shimmer=u_shimmer*(1.-u_reduced);
-  p*=1.-kick*.055;
-  p.y-=kick*.012;
+  // The sea dances inside a steady frame. Drum hits widen the ribbons below;
+  // they never jerk or zoom the audience's entire view.
+  p+=vec2(sin(clock*.82),sin(clock*.59))*.055*(1.-u_reduced);
 
   // A new colour front enters from an alternating diagonal, crosses half the
   // screen, then completely replaces the previous phrase's palette.
@@ -82,31 +83,31 @@ void main(){
 
   // Domain-warped, overlapping tides: broad colour body, filament crests and
   // soft foamy detail instead of a uniform radial-gradient screensaver.
-  vec2 flow=p*2.2+vec2(clock*.14,-clock*.17);
+  vec2 flow=p*2.2+vec2(clock*.30,-clock*.38);
   float n=fbm(flow+vec2(.0,clock*.08));
   float n2=fbm(flow*1.6+vec2(n*2.1,-n*1.7));
-  float current=p.y*5.8+p.x*2.7+n*3.8+clock*.38;
-  float fold=sin(current)+sin(current*.57+2.6+n2*2.)*.43;
-  float ribbon=exp(-abs(fold)*4.8);
+  float current=p.y*(5.8-kick*.7)+p.x*2.7+n*(4.4+u_bass*1.1)+clock*.72;
+  float fold=sin(current)+sin(current*.57+2.6+n2*2.)*(.55+u_energy*.16);
+  float ribbon=exp(-abs(fold)*(4.8-kick*1.65));
   float silk=pow(.5+.5*sin(current*3.5+n2*5.0),12.0);
   float cloud=smoothstep(.18,.82,n2);
   float basin=exp(-length(p-vec2(-.2,.26))*1.5);
   vec3 col=base*(.10+cloud*.40+u_energy*.13+u_bass*.07);
-  col+=crest*(ribbon*(.16+u_power*.42+kick*.22)+silk*(.045+u_air*.12))*(.5+cloud*.65);
+  col+=crest*(ribbon*(.16+u_power*.52+kick*.36)+silk*(.045+u_air*.12))*(.5+cloud*.65);
   col+=accent*pow(cloud,3.0)*(.12+u_body*.30);
   col+=base*basin*.25;
   col+=mix(crest,accent,.22)*edge*(.40+u_power*.28);
   // Measured kick opens a soft expanding pressure wave; never a white strobe.
   vec2 origin=vec2(.10*sin(u_direction*2.),.12);
   float distanceTo=length((p-origin)*vec2(.78,1.0));
-  float ring=exp(-abs(distanceTo-(.05+u_pulseAge*.88))*32.0);
-  col+=crest*ring*kick*.24;
-  col*=1.0+kick*.30+snare*.085;
+  float ring=exp(-abs(distanceTo-(.08+u_pulseAge*1.1))*24.0);
+  col+=crest*ring*kick*.40;
+  col*=1.0+kick*.20+snare*.085;
 
   // Parallax is local; the tide timing, dominant colour and drum accents are shared.
-  vec2 far=p+vec2(clock*.003,-clock*.005);
-  float dust=stars(far,28.,1.)*.43+stars(p+vec2(clock*.009,-clock*.016),15.,2.);
-  float near=stars(p*(1.-kick*.018)+vec2(clock*.018,-clock*.025),8.,3.);
+  vec2 far=p+vec2(clock*.006,-clock*.009);
+  float dust=stars(far,28.,1.)*.43+stars(p+vec2(clock*.020,-clock*.032),15.,2.);
+  float near=stars(p+vec2(clock*.035,-clock*.050),8.,3.);
   col+=(mix(crest,vec3(1.),.78)*dust+mix(accent,vec3(1.),.72)*near)*(.75+shimmer*.65+snare*.24);
   // Keep the entire phone luminous at a distance, while retaining a dark depth.
   col*=.92+.20*u_power;
@@ -183,7 +184,7 @@ export class OceanRenderer{
       gl.uniform2f(u.resolution,this.canvas.width,this.canvas.height);
       gl.uniform2f(u.motion,options.motion.x,options.motion.y);
       for(const [key,value]of Object.entries(colors))gl.uniform3fv(u[key],value);
-      const values={time:options.reduced?0:state.seconds,travel:state.travel,energy:state.energy,kick:state.kick,snare:state.snare,
+      const values={time:options.reduced?0:state.seconds,travel:state.travel*(this.mobile?2.4:1.8),energy:state.energy,kick:state.kick,snare:state.snare,
         shimmer:state.shimmer,transition:state.transition,direction:state.direction,power:state.power,density:options.density,
         seed:this.seed,reduced:options.reduced?1:0,pulseAge:state.pulseAge,bass:state.bass,body:state.body,air:state.air};
       for(const [key,value]of Object.entries(values))gl.uniform1f(u[key],value);
@@ -192,7 +193,7 @@ export class OceanRenderer{
   }
   drawCanvas(s,o,colors){
     const c=this.ctx,w=this.width,h=this.height;
-    const time=o.reduced?0:s.seconds,travel=o.reduced?0:s.travel,kick=o.reduced?0:s.kick;
+    const time=o.reduced?0:s.seconds,travel=o.reduced?0:s.travel*(this.mobile?2.4:1.8),kick=o.reduced?0:s.kick;
     const motion=o.reduced?{x:0,y:0}:o.motion;
     const paint=(base,crest,accent)=>{
       c.fillStyle=css(base.map(v=>v*.23));c.fillRect(0,0,w,h);
@@ -226,20 +227,23 @@ export class OceanRenderer{
     c.save();c.globalCompositeOperation='lighter';
     // Nested translucent filaments form a broad luminous sea across the phone.
     for(let band=0;band<12;band++){
-      const phase=travel*.38+band*.19,level=.20+band*.06;
+      const phase=travel*.80+band*.19,level=.20+band*.06;
       c.beginPath();
       for(let j=0;j<=32;j++){
-        const x=j/32*w,y=h*(level+Math.sin(j/32*5.4+phase)*(.12+kick*.025)+Math.sin(j/32*11-phase*.8)*.026)+motion.y*h*.025;
+        const height=o.reduced?.12:.15+s.energy*.065+kick*.07;
+        const detail=o.reduced?.026:.045+s.bass*.022;
+        const sway=o.reduced?0:Math.sin(travel*.82)*.055;
+        const x=j/32*w,y=h*(level+Math.sin(j/32*5.4+phase)*height+Math.sin(j/32*11-phase*.8)*detail+sway)+motion.y*h*.025;
         if(j)c.lineTo(x,y);else c.moveTo(x,y);
       }
-      c.strokeStyle=css(band%3?crest:accent,.025+s.energy*.025+kick*.018);c.lineWidth=h*(band%3===0?.025:.009);c.stroke();
+      c.strokeStyle=css(band%3?crest:accent,.03+s.energy*.04+kick*.035);c.lineWidth=h*(band%3===0?.036:.012);c.stroke();
       c.strokeStyle=css(crest,.06+s.energy*.06);c.lineWidth=.8; c.stroke();
     }
     const count=Math.min(this.points.length,Math.round(75+o.density*95));
     for(let i=0;i<count;i++){
-      const p=this.points[i],x=((p.x+travel*.012*p.z+this.seed*.3)%1)*w+motion.x*16*p.z;
-      const y=((p.y-travel*.02*p.z)%1+1)%1*h+motion.y*18*p.z;
-      const sparkle=.65+.35*Math.sin(time*(.5+p.z)+p.phase),size=p.size*(.7+p.z*.5)*(1+kick*.14);
+      const p=this.points[i],x=((p.x+travel*.026*p.z+this.seed*.3)%1)*w+motion.x*16*p.z;
+      const y=((p.y-travel*.038*p.z)%1+1)%1*h+motion.y*18*p.z;
+      const sparkle=.65+.35*Math.sin(time*(.5+p.z)+p.phase),size=p.size*(.7+p.z*.5)*(1+kick*.30);
       const light=mixColor(crest,[1,1,1],.75);
       c.fillStyle=css(light,(.35+p.z*.5)*sparkle);c.beginPath();c.arc(x,y,size,0,TAU);c.fill();
       if(i%11===0){
@@ -249,8 +253,8 @@ export class OceanRenderer{
       }
     }
     if(kick>.05){
-      c.strokeStyle=css(crest,kick*.18);c.lineWidth=2+kick*4;c.beginPath();
-      c.ellipse(w*.5,h*.57,(.06+s.pulseAge*.8)*Math.max(w,h),(.04+s.pulseAge*.55)*Math.max(w,h),0,0,TAU);c.stroke();
+      c.strokeStyle=css(crest,kick*.22);c.lineWidth=3+kick*6;c.beginPath();
+      c.ellipse(w*.5,h*.57,(.08+s.pulseAge*1.1)*Math.max(w,h),(.05+s.pulseAge*.75)*Math.max(w,h),0,0,TAU);c.stroke();
     }
     c.restore();
   }

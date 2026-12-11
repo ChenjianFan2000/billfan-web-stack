@@ -22,7 +22,9 @@ class ShowRegistry:
     def __init__(self, root: VoteStore, runtime_factory):
         self.root = root
         self.poster_directory = Path(root.config.db_path).resolve().parent / "posters"
+        self.media_directory = Path(root.config.db_path).resolve().parent / "media"
         root.poster_directory = self.poster_directory
+        root.media_directory = self.media_directory
         self.factory = runtime_factory
         root.show_slug = "default"
         self.runtimes = {"default": runtime_factory(root)}
@@ -50,6 +52,7 @@ class ShowRegistry:
             store = VoteStore(config)
             store.show_slug = slug
             store.poster_directory = self.poster_directory
+            store.media_directory = self.media_directory
             # A dormant show's old messages must also honor a global nickname review.
             for row in store.db.execute("SELECT id FROM users").fetchall():
                 self.ensure_user(store, row["id"])
@@ -142,6 +145,7 @@ class ShowRegistry:
                 store = VoteStore(replace(self.root.config, db_path=str(path), title=title))
                 store.show_slug = slug
                 store.poster_directory = self.poster_directory
+                store.media_directory = self.media_directory
                 self.runtimes[slug] = self.factory(store)
                 self.root.db.execute("INSERT INTO show_registry VALUES (?,?,?)", (slug, title, now_ms()))
             elif not exists:

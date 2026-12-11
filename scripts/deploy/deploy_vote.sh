@@ -50,7 +50,7 @@ while (($#)); do
 done
 
 [[ "$(id -u)" == 0 ]] || fail 'Run with sudo bash scripts/deploy/deploy_vote.sh'
-for cmd in python3 nginx systemctl curl flock install cp mv ln useradd getent; do
+for cmd in python3 nginx systemctl curl flock install cp mv ln useradd getent ffmpeg ffprobe; do
     command -v "$cmd" >/dev/null || fail "Missing dependency: $cmd"
 done
 python3 - <<'PY'
@@ -160,6 +160,9 @@ for media in opening.mp4 ending.mov opening.mp3; do
     [[ -f "$MEDIA_DIR/$media" ]] || fail "Missing persistent stage media: $MEDIA_DIR/$media"
     chmod 0644 "$MEDIA_DIR/$media"
 done
+# Keep uploaded originals intact. HEVC QuickTime files can download correctly
+# yet fail to decode in a projector browser; prepare H.264/AAC MP4 before switch.
+python3 "$SOURCE_ROOT/scripts/vote/prepare_media.py" --media-dir "$MEDIA_DIR"
 
 # Exclusive create: reruns keep both secrets and all existing settings unchanged.
 python3 - "$ENV_FILE" <<'PY'
@@ -207,6 +210,10 @@ shutil.copytree(sys.argv[1], sys.argv[2], ignore=shutil.ignore_patterns(
     '__pycache__', '.venv', '.env', '.env.*', '*.sqlite*', '*.db', '.pytest_cache'
 ))
 PY
+# The verification command resolves this helper from the active release, so it
+# must travel with the service rather than depend on the original checkout.
+install -d -m 0755 "$RELEASE/scripts/vote"
+install -m 0644 "$SOURCE_ROOT/scripts/vote/prepare_media.py" "$RELEASE/scripts/vote/prepare_media.py"
 chmod -R a+rX "$RELEASE"
 python3 -m venv "$RELEASE/.venv"
 "$RELEASE/.venv/bin/python" -m pip install --disable-pip-version-check -r "$RELEASE/services/vote/requirements.txt"

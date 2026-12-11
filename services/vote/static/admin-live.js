@@ -1,6 +1,6 @@
-import {$,$$,node,button,toast,dateText,errorMessage,openModal,closeModal} from './ui.js?v=8';
-import {finaleTime} from './finale.js?v=8';
-import {EGG_LEVELS, eggRanges, hasEggArtwork, applyEggArtwork} from './egg-art.js?v=8';
+import {$,$$,node,button,toast,dateText,errorMessage,openModal,closeModal} from './ui.js?v=9';
+import {finaleTime} from './finale.js?v=9';
+import {EGG_LEVELS, eggRanges, hasEggArtwork, applyEggArtwork} from './egg-art.js?v=9';
 
 const MODE_NAMES={vote:'投票 / 导师砸蛋',standby:'全场待机',opening:'片头曲循环',mentor_result:'导师鸡蛋揭晓',raffle:'小旦口游泳抽奖',finale:'片尾曲星空'};
 const NICK_NAMES={active:'可展示',approved:'已通过',pending:'待审核',rejected:'已退回',unset:'未设置',legacy:'需更新格式'};

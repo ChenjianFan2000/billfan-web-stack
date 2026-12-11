@@ -115,6 +115,7 @@
 | 方法及路径 | 请求 / 响应 |
 | --- | --- |
 | `GET /api/clock`（公开） | 仅 `{serverTime,revision,streamId,mode,activeSlug}`；供时间估计和轻量轮询，不创建观众、不返回名单 |
+| `GET /api/screen/assets`（公开） | 本场大屏完整预缓存清单，含文件版本、大小、可用状态及实际播放路径；不创建观众，`no-store` |
 | `POST /api/live/raffle/join` | `{roundId}` → `{raffle,me:{roundId,joined,progress,sequence},revision,streamId,serverTime}`；重复加入不会重置进度 |
 | `PUT /api/live/raffle/progress` | `{roundId,sequence:int>=1,progress:int>=0}` → `{me:{roundId,joined,progress,sequence},endsAt,revision,streamId,serverTime}` |
 | `GET /api/live/raffle/state` | 读取当前公共抽奖状态和个人进度，不自动加入 |
@@ -123,10 +124,19 @@
 | `POST /api/admin/posters` | 原始 JPEG/PNG/WebP 字节及对应 Content-Type，最大 3 MiB；返回服务器生成的 `url`、宽高及字节数 |
 | `GET /api/admin/actor-packs/finals-2026?show=show-e13d592d` | 只读预检，返回素材摘要、`revision`、逐人匹配、`ready`、`needsRoleMigration` 和 `issues`；不写入图片或场次 |
 | `GET /media/posters/<hash>.webp`（公开） | 已重编码的不可变海报，散列文件名，长期缓存 |
+| `GET/HEAD /media/<固定文件名>`（公开） | 只允许固定片头、片尾、MP3 及其浏览器兼容副本；正确 MIME、`Content-Length`、`Accept-Ranges: bytes`，Range 返回 206；缺失返回 404 |
 | `POST /api/admin/finale/clock-claim` | `{sourceId,takeover?:false,release?:false}`；10秒时钟占用，接管/释放均记录审计 |
 | `POST /api/admin/finale/clock` | `{sourceId,revision:finale.revision,position:秒,sampledAt?:Unix毫秒\|null,playing:boolean,ended?:boolean}`；旧控制版本返回409，不递增控制版本 |
 
 `progress` 是累计有效前进次数，不是百分比。只有同一轮次且递增序列可更新；相同序列/相同内容重试返回已确认状态，相同序列不同内容返回409。客户端用 `me.raffle.sequence` 合并，不能只比较 `me.version`，因为进度不逐次写入用户版本。
+
+### 大屏素材预缓存
+
+`GET /api/screen/assets?show=<slug>` 返回 `{version,show:{slug,title},stage:{opening,finale,audio},assets,totalBytes,missing}`。`assets` 各项为 `{url,label,kind,contentType,bytes,version,available,role?,reason?}`，`kind` 为 `video|audio|image|data`；三个固定媒体另有 `role:opening|finale|audio`。清单包含全部打包图片、歌曲节奏 JSON、本场演员海报、独立头像与全部鸡蛋状态图。相同 URL 去重；不会枚举其他场次上传图、未引用文件或私密数据。未知场次返回 404。
+
+`stage`、`live.opening.asset`、`live.finale.asset` 与 `live.audio.asset` 一致：优先使用部署时准备的 `/media/opening.web.mp4`、`/media/ending.mp4` 和原 MP3；尚未准备兼容副本时返回已存在的旧文件路径。旧 MOV 仍可能包含浏览器不支持的 HEVC；下载成功不代表能够解码。部署脚本应先生成 H.264 / AAC MP4，不能只改扩展名。
+
+`version` 是稳定的清单指纹，每项文件版本包含大小、纳秒修改/变更时间，因此同大小替换也使缓存失效；投票、时钟报告和重连不改变文件版本。`available:false` 和 `missing` 明确列出缺失、空文件或不可读取的素材，不能将这类资源计为缓存完成。`totalBytes` 是当前可用文件的总大小。客户端应完整下载并持久保存后才宣布准备完成，播放不依赖 HTTP 的部分缓冲；新版本、换场或追加素材需重新检查清单。
 
 每次进度提交至少间隔700ms，服务器累计上限为自加入以来每秒6步加初始6步余量。服务器按自身结束时间关闭入口；不得把本地预测进度当作最终结果。抽奖进行中在内存接收进度，约3秒批量checkpoint，最终开奖事务落盘。
 

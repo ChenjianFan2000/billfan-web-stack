@@ -147,6 +147,26 @@ test('phone finale starts from actual media state without a second mobile click 
   }finally{f.close();}
 });
 
+test('touch parallax eases into a drag and back to centre without moving a paused song clock',async()=>{
+  const state=snapshot();state.live.mode='finale';
+  state.live.finale={playing:false,position:30,startedAt:Date.now(),auto:true};
+  const f=await fixture(state);
+  try{
+    await f.mobile.renderFinale();
+    const field=f.mobile.starfield,frames=[];let stamp=100;
+    f.w.performance.now=()=>stamp;
+    field.renderer.draw=(show,options)=>frames.push({seconds:show.seconds,x:options.motion.x,y:options.motion.y});
+    field.setMotion(1,-1);field.draw();
+    assert(frames[0].x>0&&frames[0].x<.5,'A touch does not jump immediately to the screen edge');
+    assert.equal(frames[0].x,-frames[0].y);
+    field.setMotion(0,0);stamp+=33;field.draw();
+    assert(frames[1].x>0&&frames[1].x<frames[0].x,'Releasing a touch returns smoothly rather than snapping');
+    for(let i=0;i<30;i++){stamp+=33;field.draw();}
+    assert(frames.at(-1).x<.001,'Parallax settles back to the middle');
+    assert(frames.every(frame=>frame.seconds===30),'Touch easing never advances the shared playhead');
+  }finally{f.close();}
+});
+
 test('mobile progress: new round can submit while old round awaits network, and old finally preserves new slot',async()=>{
   const f=await fixture();
   try{
@@ -197,6 +217,31 @@ const finaleSnapshot=()=>({
 const fakeStars=()=>({
   cues:{beats:[.2]},starts:0,stops:0,
   update(config){this.config=config;},start(){this.starts++;},stop(){this.stops++;},setMotion(x,y){this.motion={x,y};}
+});
+
+test('finale detaches previously authorized sensors and ignores late motion without disabling game input',async()=>{
+  const f=await fixture();
+  try{
+    let permissionRequests=0;
+    f.w.DeviceMotionEvent={requestPermission(){permissionRequests++;return Promise.resolve('granted');}};
+    f.w.DeviceOrientationEvent={requestPermission(){permissionRequests++;return Promise.resolve('granted');}};
+    f.mobile.sensor.allowed=true;f.mobile.sensor.setActive(true);
+    assert.equal(f.mobile.sensor.attached,true,'A previously authorized raffle can use sensors');
+    f.mobile.starfield=fakeStars();f.change(finaleSnapshot());
+    const area=f.mobile.finalePanel;
+    assert.equal(area.querySelector('.enable-motion'),null,'The finale offers no motion authorization');
+    assert.equal(f.mobile.sensor.wanted,false);assert.equal(f.mobile.sensor.attached,false);
+    assert.equal(f.mobile.starfield.motion.x,0);assert.equal(f.mobile.starfield.motion.y,0);
+    for(const type of ['tilt','frame'])f.mobile.sensor.dispatchEvent(new f.w.CustomEvent(type,{detail:{x:1,y:-1,force:15,spin:300}}));
+    assert.equal(f.mobile.starfield.motion.x,0);assert.equal(f.mobile.starfield.motion.y,0,'Late sensor events cannot jerk the sea');
+    area.querySelector('.join-finale').click();
+    f.mobile.panel.querySelector('.raffle-controls .enable-motion').click();
+    assert.equal(permissionRequests,0,'Neither joining the song nor a stale game action requests sensors');
+    f.w.document.hidden=true;f.w.document.dispatchEvent(new f.w.Event('visibilitychange'));
+    f.w.document.hidden=false;f.w.document.dispatchEvent(new f.w.Event('visibilitychange'));
+    assert.equal(f.mobile.sensor.attached,false,'Returning to the song never reattaches old motion permissions');
+    f.change(snapshot());assert.equal(f.mobile.sensor.attached,true,'Returning to a game preserves its existing permission');
+  }finally{f.close();}
 });
 
 test('finale audience controls disappear into the sea, return by tap/keyboard, and soft motion keeps the shared song',async()=>{
