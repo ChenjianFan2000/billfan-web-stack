@@ -1,0 +1,198 @@
+{
+  "version": 1,
+  "generated_with": "built-in image_gen.imagegen",
+  "mode": "identity-preserve / precise-object-edit",
+  "source_archive": "2026旦口喜剧大赛海报.zip",
+  "optimization": {
+    "format": "webp",
+    "max_dimensions": [
+      848,
+      1200
+    ],
+    "quality": 88,
+    "preserve_aspect_ratio": true
+  },
+  "constraints": "保留完整竖版海报、原身份与构图、背景、姓名和全部文字；只添加分级鸡蛋蛋黄蛋清与蛋壳效果；脸、眼睛清晰，无伤害。tier0沿用原图。",
+  "assets": [
+    {
+      "id": "zhang-wei",
+      "name": "张玮",
+      "source_file": "11.png",
+      "subject": "orange tabby cat",
+      "egg_level": 1,
+      "file": "zhang-wei-egg-1.webp",
+      "dimensions": [
+        848,
+        1198
+      ],
+      "bytes": 155466,
+      "sha256": "b20edb4533f067ba685ad43d4b574e1dbefd49ff7fbd9dabb06e53b6ecb04d85",
+      "prompt": "Use case: identity-preserve / precise-object-edit. Edit the attached original Chinese comedy contest poster, preserving the complete vertical poster and its original aspect ratio (2381:3367). This is the 张玮 poster with a seated orange tabby CAT, not a human. Keep the same cat, pose, face, eyes, original yellow and brown background, all stickers, all Chinese and English text, exact typography and layout unchanged. Preserve exact name 张玮, team 院长战队, 喵/喵喵/喵喵喵, DANKOU COMEDY and footer. Generate only egg-effect level 1: one small cracked raw egg with a small glossy golden yolk and a little translucent egg white resting on the cat's upper chest fur, plus a few tiny playful splashes nearby. Subtle comic effect, not excessive. Eyes and face perfectly visible. No harm, no injury, no blood. Do not add people, do not change species, do not add new writing, do not crop. Return exactly one complete finished poster."
+    },
+    {
+      "id": "zhang-wei",
+      "name": "张玮",
+      "source_file": "11.png",
+      "subject": "orange tabby cat",
+      "egg_level": 2,
+      "file": "zhang-wei-egg-2.webp",
+      "dimensions": [
+        848,
+        1198
+      ],
+      "bytes": 165496,
+      "sha256": "ed64d6e89264d8207c108098386326d4ce40954c9da4ef91923a2432d0973841",
+      "prompt": "Use case: identity-preserve / precise-object-edit. Edit the attached original Chinese comedy contest poster. Keep the complete vertical poster and original 2381:3367 aspect ratio. Keep the same seated orange tabby CAT 张玮, not a human. Preserve the original pose, proportions, composition, yellow/brown background, stickers, all Chinese/English text, exact typography and layout unchanged. Exact text to preserve includes 张玮; 院长战队; 喵; 喵喵; 喵喵喵; DANKOU COMEDY; the original contest footer. ONLY add this egg effect: Level 2: clearly visible 3 to 4 patches of glossy golden egg yolk with translucent egg white on the cat's chest, shoulders and lower fur, and a few small eggshell pieces. Playful comedy effect; noticeably more than a single egg, but not covering the cat. Retain the same identity and style. No harm, no injury, no blood. Do not add people, do not change species, do not add writing or crop. Return exactly one complete finished poster."
+    },
+    {
+      "id": "zhang-wei",
+      "name": "张玮",
+      "source_file": "11.png",
+      "subject": "orange tabby cat",
+      "egg_level": 3,
+      "file": "zhang-wei-egg-3.webp",
+      "dimensions": [
+        848,
+        1198
+      ],
+      "bytes": 193772,
+      "sha256": "83b4dd3b3e2bdcb9ef8ebe289e6855ce3fedc3abd7a5b1a4444cd86ecae78e5d",
+      "prompt": "Use case: identity-preserve / precise-object-edit. Edit the attached original Chinese comedy contest poster. Keep the complete vertical poster and original 2381:3367 aspect ratio. Keep the same seated orange tabby CAT 张玮, not a human. Preserve the original pose, proportions, composition, yellow/brown background, stickers, all Chinese/English text, exact typography and layout unchanged. Exact text to preserve includes 张玮; 院长战队; 喵; 喵喵; 喵喵喵; DANKOU COMEDY; the original contest footer. ONLY add this egg effect: Level 3: exaggerated and funny abundant golden raw egg liquid, many clear yolk splashes and a few eggshell fragments on the cat's chest, shoulders and body fur. Make the effect visually obvious and festive, but leave the cat's entire face, eyes and nose clean and fully recognizable. Retain the same identity and style. No harm, no injury, no blood. Do not add people, do not change species, do not add writing or crop. Return exactly one complete finished poster."
+    },
+    {
+      "id": "shui-mu",
+      "name": "水母",
+      "source_file": "13.png",
+      "subject": "pink jellyfish mascot",
+      "egg_level": 1,
+      "file": "shui-mu-egg-1.webp",
+      "dimensions": [
+        848,
+        1198
+      ],
+      "bytes": 121748,
+      "sha256": "0ca345fa5a1588aa71e7b670c437a766f86db950b3b9af47d5d443963956f413",
+      "prompt": "Use case: identity-preserve / precise-object-edit. Edit the attached original Chinese comedy contest poster. Keep the complete vertical poster and original 2381:3367 aspect ratio. Keep the same pink round JELLYFISH MASCOT 水母 with black oval eyes, red smiling mouth and white tentacles, not a human. Preserve the original pose, proportions, composition, yellow/brown background, stickers, all Chinese/English text, exact typography and layout unchanged. Exact text to preserve includes 水母; 院长战队; 我; 太复杂; 无法概括; DANKOU COMEDY; the original contest footer. ONLY add this egg effect: Level 1: a single small cracked raw egg with a small glossy golden yolk and a little translucent egg white on the lower side of the pink jellyfish body, with a few tiny playful splashes. A subtle effect; eyes, smile and all tentacles remain fully visible. Retain the same identity and style. No harm, no injury, no blood. Do not add people, do not change species, do not add writing or crop. Return exactly one complete finished poster."
+    },
+    {
+      "id": "shui-mu",
+      "name": "水母",
+      "source_file": "13.png",
+      "subject": "pink jellyfish mascot",
+      "egg_level": 2,
+      "file": "shui-mu-egg-2.webp",
+      "dimensions": [
+        848,
+        1198
+      ],
+      "bytes": 135274,
+      "sha256": "954666ed93b7b98508021612e0f5e219899f5e23a716934557fb1d9253b5cb2b",
+      "prompt": "Use case: identity-preserve / precise-object-edit. Edit the attached original Chinese comedy contest poster. Keep the complete vertical poster and original 2381:3367 aspect ratio. Keep the same pink round JELLYFISH MASCOT 水母 with black oval eyes, red smiling mouth and white tentacles, not a human. Preserve original identity, proportions, composition, yellow/brown background, stickers, all Chinese/English text, exact typography and layout unchanged. Exact text to preserve includes 水母; 院长战队; 我; 太复杂; 无法概括; DANKOU COMEDY; the original contest footer. ONLY add this egg effect: Level 2: clearly visible 3 to 4 patches of glossy golden raw egg yolk with translucent egg white on the sides and lower part of the pink jellyfish body, and a few small eggshell pieces. Noticeably more than a single egg. Keep its black eyes and red smile clean and fully readable and all white tentacles visible. No harm, no injury, no blood. Do not add people, do not change species, do not add writing or crop. Return exactly one complete finished poster."
+    },
+    {
+      "id": "shui-mu",
+      "name": "水母",
+      "source_file": "13.png",
+      "subject": "pink jellyfish mascot",
+      "egg_level": 3,
+      "file": "shui-mu-egg-3.webp",
+      "dimensions": [
+        848,
+        1198
+      ],
+      "bytes": 170670,
+      "sha256": "2d2d1006de1c6bf12e5fa2bf8aa88a01e6f71621d349a6736f37da4ea6d7c257",
+      "prompt": "Use case: identity-preserve / precise-object-edit. Edit the attached original Chinese comedy contest poster. Keep the complete vertical poster and original 2381:3367 aspect ratio. Keep the same pink round JELLYFISH MASCOT 水母 with black oval eyes, red smiling mouth and white tentacles, not a human. Preserve original identity, proportions, composition, yellow/brown background, stickers, all Chinese/English text, exact typography and layout unchanged. Exact text to preserve includes 水母; 院长战队; 我; 太复杂; 无法概括; DANKOU COMEDY; the original contest footer. ONLY add this egg effect: Level 3: exaggerated and funny abundant golden raw egg liquid, many clear yolk splashes and a few eggshell fragments across the sides and top of the pink jellyfish body, with funny trails dripping toward its white tentacles. Visually obvious but the original jellyfish silhouette, black oval eyes and red smiling mouth must stay perfectly visible and recognizable. No harm, no injury, no blood. Do not add people, do not change species, do not add writing or crop. Return exactly one complete finished poster."
+    },
+    {
+      "id": "xiaoxindihua",
+      "name": "小心地滑",
+      "source_file": "22.png",
+      "subject": "two human performers",
+      "egg_level": 1,
+      "file": "xiaoxindihua-egg-1.webp",
+      "dimensions": [
+        848,
+        1198
+      ],
+      "bytes": 129566,
+      "sha256": "8b9e19fd97fb70658888876053610773217c8a3b5c9cfd3a8c8d70766d3a1d09",
+      "prompt": "Use case: identity-preserve / precise-object-edit. Edit the attached original Chinese comedy contest poster. Keep the complete vertical poster and original 2381:3367 aspect ratio. Keep the exact same TWO HUMAN performers 小心地滑, the man in light blue on the left and the man in purple on the right, with both original faces, glasses, hairstyle, body pose and interaction unchanged. Preserve original identity, proportions, composition, yellow/brown background, stickers, all Chinese/English text, exact typography and layout unchanged. Exact text to preserve includes 小心地滑; 漫才组合; 大胆爆破; DANKOU COMEDY; the original contest footer. ONLY add this egg effect: Level 1: one small cracked raw egg with a little glossy golden yolk and translucent egg white on one performer's upper sleeve, and a few tiny playful splashes nearby. Subtle comic effect. Keep both people, both faces and the hand interaction intact and perfectly visible. No harm, no injury, no blood. Do not add people, do not change species, do not add writing or crop. Return exactly one complete finished poster."
+    },
+    {
+      "id": "xiaoxindihua",
+      "name": "小心地滑",
+      "source_file": "22.png",
+      "subject": "two human performers",
+      "egg_level": 2,
+      "file": "xiaoxindihua-egg-2.webp",
+      "dimensions": [
+        848,
+        1198
+      ],
+      "bytes": 144896,
+      "sha256": "78bc1422c9ecd04dbf16ee87217346f2d4611d514599b354455466a5d190c194",
+      "prompt": "Use case: identity-preserve / precise-object-edit. Edit the attached original Chinese comedy contest poster. Keep the complete vertical poster and original 2381:3367 aspect ratio. Keep the exact same TWO HUMAN performers 小心地滑, the man in light blue on the left and the man in purple on the right, with both original faces, glasses, hairstyle, body pose and interaction unchanged. Preserve original identity, proportions, composition, yellow/brown background, stickers, all Chinese/English text, exact typography and layout unchanged. Exact text to preserve includes 小心地滑; 漫才组合; 大胆爆破; DANKOU COMEDY; the original contest footer. ONLY add this egg effect: Level 2: clearly visible total 3 to 4 patches of glossy golden raw egg yolk with translucent egg white divided across BOTH performers' sleeves and upper clothes, and a few small eggshell pieces. Do not cover their faces, glasses, hands or interaction. Noticeably more egg than level 1. No harm, no injury, no blood. Do not add people, do not remove or add animals, do not change species, do not add writing or crop. Return exactly one complete finished poster."
+    },
+    {
+      "id": "xiaoxindihua",
+      "name": "小心地滑",
+      "source_file": "22.png",
+      "subject": "two human performers",
+      "egg_level": 3,
+      "file": "xiaoxindihua-egg-3.webp",
+      "dimensions": [
+        848,
+        1198
+      ],
+      "bytes": 199280,
+      "sha256": "7eda611a0e890bc2cf9ab4c24bca6994ffa3a19d5cef96ab46b39f759979e710",
+      "prompt": "Use case: identity-preserve / precise-object-edit. Edit the attached original Chinese comedy contest poster. Keep the complete vertical poster and original 2381:3367 aspect ratio. Keep the exact same TWO HUMAN performers 小心地滑, the man in light blue on the left and the man in purple on the right, with both original faces, glasses, hairstyle, body pose and interaction unchanged. Preserve original identity, proportions, composition, yellow/brown background, stickers, all Chinese/English text, exact typography and layout unchanged. Exact text to preserve includes 小心地滑; 漫才组合; 大胆爆破; DANKOU COMEDY; the original contest footer. ONLY add this egg effect: Level 3: exaggerated, funny, abundant glossy golden raw egg liquid, many clear yolk splashes and some eggshell fragments across BOTH performers' shoulders, sleeves and shirts. Dramatic playful messy egg effect with recognizable clothing colors. Both faces, eyes, glasses, mouths, hands and interaction must remain clean and clearly identifiable. No harm, no injury, no blood. Do not add people, do not remove or add animals, do not change species, do not add writing or crop. Return exactly one complete finished poster."
+    },
+    {
+      "id": "fan-jian",
+      "name": "范建",
+      "source_file": "24.png",
+      "subject": "person holding a tabby cat",
+      "egg_level": 1,
+      "file": "fan-jian-egg-1.webp",
+      "dimensions": [
+        848,
+        1198
+      ],
+      "bytes": 130348,
+      "sha256": "296111453933516dc69aa847fbc0e1e621f69edd600f7468cef529e76b310526",
+      "prompt": "Use case: identity-preserve / precise-object-edit. Edit the attached original Chinese comedy contest poster. Keep the complete vertical poster and original 2381:3367 aspect ratio. Keep the exact same HUMAN with curly hair and glasses holding the same tabby CAT in their arms, 范建, preserving the original downwards head pose, face, hair, white sweatshirt, cradling arms and the cat's pose and face. Preserve original identity, proportions, composition, yellow/brown background, stickers, all Chinese/English text, exact typography and layout unchanged. Exact text to preserve includes 范建; 主持人; 热搜第一; DANKOU COMEDY; the original contest footer. ONLY add this egg effect: Level 1: a single small cracked raw egg with a little glossy golden yolk and translucent egg white on the person's upper sweatshirt sleeve, and a few tiny playful splashes nearby. A subtle comedy effect. Keep the person's face, glasses, hands and the entire cat intact and perfectly visible. No harm, no injury, no blood. Do not add people, do not remove or add animals, do not change species, do not add writing or crop. Return exactly one complete finished poster."
+    },
+    {
+      "id": "fan-jian",
+      "name": "范建",
+      "source_file": "24.png",
+      "subject": "person holding a tabby cat",
+      "egg_level": 2,
+      "file": "fan-jian-egg-2.webp",
+      "dimensions": [
+        848,
+        1198
+      ],
+      "bytes": 151242,
+      "sha256": "eb9dfb8d395f4c06ea04e84546ea4ed295462cadd25783672411b258a2dc7f49",
+      "prompt": "Use case: identity-preserve / precise-object-edit. Edit the attached original Chinese comedy contest poster. Keep the complete vertical poster and original 2381:3367 aspect ratio. Keep the exact same HUMAN with curly hair and glasses holding the same tabby CAT in their arms, 范建, preserving the original downwards head pose, face, hair, white sweatshirt, cradling arms and the cat's pose and face. Preserve original identity, proportions, composition, yellow/brown background, stickers, all Chinese/English text, exact typography and layout unchanged. Exact text to preserve includes 范建; 主持人; 热搜第一; DANKOU COMEDY; the original contest footer. ONLY add this egg effect: Level 2: clearly visible total 3 to 4 patches of glossy golden raw egg yolk with translucent egg white on the person's white sweatshirt shoulder, chest and sleeves, plus one tiny playful splash on the cat's lower fur and a few small eggshell pieces on the clothes. Keep the person's face, glasses, hands and the cat's face and eyes completely clean and fully readable. Noticeably more egg than a single egg. No harm, no injury, no blood. Do not add people, do not remove or add animals, do not change species, do not add writing or crop. Return exactly one complete finished poster."
+    },
+    {
+      "id": "fan-jian",
+      "name": "范建",
+      "source_file": "24.png",
+      "subject": "person holding a tabby cat",
+      "egg_level": 3,
+      "file": "fan-jian-egg-3.webp",
+      "dimensions": [
+        848,
+        1198
+      ],
+      "bytes": 187904,
+      "sha256": "51f63f312ef3b48e1ee87475dba4611f5fd068051094bc9531582fd51505bd1a",
+      "prompt": "Use case: identity-preserve / precise-object-edit. Edit the attached original Chinese comedy contest poster. Keep the complete vertical poster and original 2381:3367 aspect ratio. Keep the exact same HUMAN with curly hair and glasses holding the same tabby CAT in their arms, 范建, preserving the original downwards head pose, face, hair, white sweatshirt, cradling arms and the cat's pose and face. Preserve original identity, proportions, composition, yellow/brown background, stickers, all Chinese/English text, exact typography and layout unchanged. Exact text to preserve includes 范建; 主持人; 热搜第一; DANKOU COMEDY; the original contest footer. ONLY add this egg effect: Level 3: exaggerated, funny, abundant glossy golden raw egg liquid, many clear yolk splashes and some eggshell fragments across the person's shoulders, sleeves and white sweatshirt, with a few playful golden drips on the cat's lower body fur. Dramatic comedy messy egg effect. The human and cat must retain their exact original poses and appearance; both faces, eyes, glasses, hands and cat whiskers remain clear and recognizable. Friendly silly effect with no distress. No harm, no injury, no blood. Do not add people, do not remove or add animals, do not change species, do not add writing or crop. Return exactly one complete finished poster."
+    }
+  ]
+}

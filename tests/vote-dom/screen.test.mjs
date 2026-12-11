@@ -264,3 +264,53 @@ test('a late clock-release failure cannot enable a clock in a different show',as
     assert.deepEqual(h.errors,[]);
   }finally{h.close();}
 });
+
+
+test('mentor result uses its complete level artwork, protects hidden counts and falls back without retry loops',async()=>{
+  const h=await harness();try{
+    const $=s=>h.w.document.querySelector(s);
+    const variants=Array.from({length:4},(_,i)=>'/media/posters/level-'+i+'.webp');
+    h.client.state.contestants[0]={...h.client.state.contestants[0],posterUrl:'/media/posters/original.webp',eggVariants:variants,published:false,votes:95};
+    h.changeLive({mode:'mentor_result',resultContestantId:'c1'});
+    assert.equal($('#result-artwork').hidden,false);assert.equal($('#comic-performer').hidden,true);
+    assert.match($('#result-art-image').src,/level-0.webp$/);assert.equal($('#egg-count').textContent,'—');
+    h.client.state.contestants[0].published=true;h.client.state.contestants[0].votes=30;h.changeLive({});
+    assert.match($('#result-art-image').src,/level-2.webp$/);assert.equal($('#egg-count').textContent,'30');
+    assert.match($('#result-level-badge').textContent,/蛋花满身/);assert.equal($('#egg-environment').children.length,0);
+    const image=$('#result-art-image');image.dispatchEvent(new h.w.Event('error'));
+    assert.match(image.src,/original.webp$/);h.changeLive({});assert.match(image.src,/original.webp$/,'snapshot does not retry a broken asset');
+    image.dispatchEvent(new h.w.Event('error'));assert.match(image.src,/mascot-sign.jpg$/);
+    image.dispatchEvent(new h.w.Event('error'));assert.match(image.src,/mascot-sign.jpg$/);
+    h.client.showSlug='next-show';h.client.update({currentId:null,contestants:[]});
+    assert.equal($('#result-artwork').hidden,true);assert.equal($('#comic-performer').hidden,true);assert.equal($('#egg-count').textContent,'—');
+    assert.deepEqual(h.errors,[]);
+  }finally{h.close();}
+});
+
+test('an independent portrait keeps the complete subject and falls back to the configured poster crop',async()=>{
+  const h=await harness();try{
+    const $=s=>h.w.document.querySelector(s);
+    h.client.state.contestants[0]={...h.client.state.contestants[0],portraitUrl:'/media/posters/subject.webp',posterUrl:'/media/posters/poster.webp',posterFace:{x:52,y:20,scale:3},published:true,votes:5};
+    h.changeLive({mode:'mentor_result',resultContestantId:'c1'});
+    const image=$('#result-face');assert.match(image.src,/subject.webp$/);assert.equal(image.style.objectFit,'contain');assert.equal(image.style.width,'100%');
+    image.dispatchEvent(new h.w.Event('error'));assert.match(image.src,/poster.webp$/);assert.equal(image.style.width,'300%');
+    h.client.state.contestants[0].votes=6;h.changeLive({});assert.match(image.src,/poster.webp$/);
+  }finally{h.close();}
+});
+
+test('renaming a revealed mentor updates the artwork caption and accessible name without changing the level',async()=>{
+  const h=await harness();try{
+    const $=s=>h.w.document.querySelector(s);
+    h.client.state.contestants[0]={...h.client.state.contestants[0],name:'原名字',published:true,votes:30,
+      eggVariants:Array.from({length:4},(_,i)=>'/media/posters/rename-'+i+'.webp')};
+    h.changeLive({mode:'mentor_result',resultContestantId:'c1'});
+    const source=$('#result-art-image').src;
+    assert.equal($('#result-art-name').textContent,'原名字');
+    h.client.state.contestants[0].name='新名字';h.changeLive({});
+    assert.equal($('#result-name').textContent,'新名字');
+    assert.equal($('#result-art-name').textContent,'新名字');
+    assert.equal($('#result-art-image').alt,'新名字 · 蛋花满身');
+    assert.equal($('#result-art-image').src,source);assert.equal($('#egg-count').textContent,'30');
+    assert.deepEqual(h.errors,[]);
+  }finally{h.close();}
+});

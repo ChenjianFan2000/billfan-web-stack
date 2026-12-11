@@ -178,6 +178,24 @@ test('late response from a previous show is discarded',async()=>{
   }finally{globalThis.fetch=original;}
 });
 
+test('only actor-pack imports extend the request timeout and internal options never reach fetch',async(t)=>{
+  const c=new VoteClient(true);c.accept(snapshot());
+  const durations=[],requests=[],cleared=[];
+  t.mock.method(globalThis,'setTimeout',(_callback,duration)=>{durations.push(duration);return durations.length;});
+  t.mock.method(globalThis,'clearTimeout',timer=>cleared.push(timer));
+  t.mock.method(globalThis,'fetch',async(path,options)=>{
+    requests.push({path,options});return {ok:true,json:async()=>({ok:true,state:snapshot()})};
+  });
+  await c.action('upsert_contestant',{contestant:{name:'导师'}});
+  await c.action('apply_actor_pack',{packId:'finals-2026',migrateRoles:true});
+  await c.api('/api/admin/state');
+  assert.deepEqual(durations,[12000,90000,12000]);
+  assert.deepEqual(cleared,[1,2,3]);
+  assert(requests.every(({options})=>!Object.hasOwn(options,'timeoutMs')));
+  assert(requests.every(({options})=>options.signal instanceof AbortSignal));
+  assert.equal(JSON.parse(requests[1].options.body).action,'apply_actor_pack');
+});
+
 test('raffle samples are bounded to the current stream/control round and never rewind',()=>{
   const c=makeClient();c.accept({...c.state,live:{mode:'raffle',raffle:{id:'r',peers:[],participants:0}}});
   const sample={streamId:'server-a',revision:1,serverTime:1500,roundId:'r',participants:200,peers:[{id:'p',progress:12}]};

@@ -261,3 +261,21 @@ test('a late wake-lock grant is released when the audience has already left the 
     assert.equal(releases,1);assert.equal(f.mobile.wakeLock,null);
   }finally{f.close();}
 });
+
+
+test('phone mentor results use the same published level, with original artwork before revelation and no voting writes',async()=>{
+  const state=mentorSnapshot();state.live.mode='mentor_result';state.live.resultContestantId=state.currentId;
+  state.live.eggThresholds=[10,30,60];
+  Object.assign(state.contestants[0],{published:false,votes:78,eggVariants:Array.from({length:4},(_,i)=>'/media/posters/result-'+i+'.webp')});
+  const f=await fixture(state);try{
+    const $=selector=>f.w.document.querySelector(selector);
+    assert.equal($('.mentor-result-mobile').hidden,false);assert.equal($('.live-wait').hidden,true);
+    assert.equal($('.phone-egg-count').textContent,'—');assert.match($('.phone-result-image').src,/result-0.webp$/);
+    f.client.state.contestants[0].published=true;f.mobile.render();
+    assert.equal($('.phone-egg-count').textContent,'78');assert.match($('.phone-result-image').src,/result-3.webp$/);
+    assert.equal($('.phone-result-level').textContent,'全场蛋王');assert.equal(f.client.voteCalls.length,0);
+    const replacement=mentorSnapshot('c_next');replacement.live.mode='mentor_result';replacement.live.resultContestantId='c_next';
+    replacement.contestants[0].name='下一位导师';f.client.contextEpoch++;f.change(replacement);
+    assert.equal($('#phone-result-name').textContent,'下一位导师');assert.equal($('.phone-egg-count').textContent,'—');assert.match($('.phone-result-image').src,/portrait.webp$/);
+  }finally{f.close();}
+});

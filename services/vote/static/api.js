@@ -125,15 +125,16 @@ export class VoteClient extends EventTarget {
     return path;
   }
   async api(path, options = {}) {
+    const {timeoutMs = 12000, ...fetchOptions} = options;
     const contextEpoch = this.contextEpoch;
     const startedAt = Date.now();
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
-    const headers = {'Accept': 'application/json', ...options.headers};
-    if (options.body) headers['Content-Type'] = 'application/json';
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const headers = {'Accept': 'application/json', ...fetchOptions.headers};
+    if (fetchOptions.body) headers['Content-Type'] = 'application/json';
     if (this.token && !this.admin) headers.Authorization = 'Bearer ' + this.token;
     try {
-      const response = await fetch(this.endpoint(path), {...options, headers, credentials: 'same-origin', cache: 'no-store', signal: controller.signal});
+      const response = await fetch(this.endpoint(path), {...fetchOptions, headers, credentials: 'same-origin', cache: 'no-store', signal: controller.signal});
       const body = await response.json().catch(() => ({}));
       if (contextEpoch !== this.contextEpoch) throw new DOMException('场次已切换，请以当前场次为准。', 'AbortError');
       this.measureClock(body.serverTime || body.snapshot?.serverTime || body.state?.serverTime, startedAt);
@@ -447,7 +448,7 @@ export class VoteClient extends EventTarget {
     return result;
   }
   async action(action, values = {}) {
-    const result = await this.api('/api/admin/action', {method:'POST',body:JSON.stringify({action,...values,expectedRevision:this.state.revision,requestId:requestId()})});
+    const result = await this.api('/api/admin/action', {method:'POST',timeoutMs:action==='apply_actor_pack'?90000:12000,body:JSON.stringify({action,...values,expectedRevision:this.state.revision,requestId:requestId()})});
     this.accept(result.state); return result;
   }
   async selectShow(slug) {

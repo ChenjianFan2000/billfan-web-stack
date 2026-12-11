@@ -54,8 +54,9 @@
 
 | action | 参数 |
 | --- | --- |
-| `upsert_contestant` | `contestant:{id?:string,name,group,order?:number,role?:"contestant"|"mentor",posterUrl?:string,posterFace?:{x,y,scale}}` |
+| `upsert_contestant` | `contestant:{id?:string,name,group,order?:number,role?:"contestant"|"mentor",posterUrl?:string,posterFace?:{x,y,scale},portraitUrl?:string,eggVariants?:string[]}` |
 | `import_contestants` | `contestants:[{name,group,order?:number}]`，只追加 |
+| `apply_actor_pack` | `packId:"finals-2026",migrateRoles?:boolean`；仅绑定决赛场次，按姓名/显式别名原地匹配；身份转换须明确传 `true` |
 | `remove_contestant` | `contestantId`，只允许无投票/调整记录、非当前的选手 |
 | `select` | `contestantId`，可加 `lockPrevious:true`；上一位标记已演出 |
 | `open` / `lock` | `contestantId` |
@@ -120,6 +121,7 @@
 | `GET /api/admin/audience` | `offset`、`limit`（1–200）、`q`、`active`；后台分页昵称与在线名单 |
 | `GET /api/admin/raffle/players` | `{roundId,activePlayers:[{id,username,progress,active,lastSeenAt}],selectedUserIds,serverTime,revision,streamId}` |
 | `POST /api/admin/posters` | 原始 JPEG/PNG/WebP 字节及对应 Content-Type，最大 3 MiB；返回服务器生成的 `url`、宽高及字节数 |
+| `GET /api/admin/actor-packs/finals-2026?show=show-e13d592d` | 只读预检，返回素材摘要、`revision`、逐人匹配、`ready`、`needsRoleMigration` 和 `issues`；不写入图片或场次 |
 | `GET /media/posters/<hash>.webp`（公开） | 已重编码的不可变海报，散列文件名，长期缓存 |
 | `POST /api/admin/finale/clock-claim` | `{sourceId,takeover?:false,release?:false}`；10秒时钟占用，接管/释放均记录审计 |
 | `POST /api/admin/finale/clock` | `{sourceId,revision:finale.revision,position:秒,sampledAt?:Unix毫秒\|null,playing:boolean,ended?:boolean}`；旧控制版本返回409，不递增控制版本 |
@@ -150,6 +152,12 @@
 兼容旧 `weights:[{minProgress,weight}]` 请求与已存奖种；只提交旧 weights 时沿用原算法，不自动换算为滑条值。旧权重仍需为正且不随进度下降，第一档 `minProgress=0`，最多 12 档。新 UI 保存时显式传 `rankingBias`，进行中轮次使用启动时快照。普通接口不返回指定名单。历史轮次/奖种快照/最终名单可从完整导出取得。
 
 `posterFace` 的 x/y 为海报中裁切中心的百分比（0–100），scale 为 1–8 倍缩放。完整海报与头像裁切独立显示；头像按原图宽高计算，边缘自动限位以避免空白。
+
+`portraitUrl` 是可选的独立头像，留空继续使用海报裁切。`eggVariants` 为空数组或四个 URL，依次为原貌、轻度、中度、重度；所有图片 URL 都必须是本站已存在的 `/media/posters/<sha256>.webp`。省略字段保留原配置，显式 `[]` / `""` 清除。完整海报、头像和鸡蛋状态图随演员公开，但未公布的 `votes` 仍为 `null`，客户端不得据图片推算票数。
+
+素材包预检响应的 `actors` 包含 `id/name/posterName/currentRole/targetRole/roleChanges/rawVotes/adjustmentTotal/variantCount`；响应另含 `packId/title/showSlug/digest/actorCount/matchedCount/revision/ready/needsRoleMigration/issues`。预检及应用都要求管理员会话。包内所有姓名及别名须唯一；每人必须恰好匹配一位既有演员，任一缺失或歧义会整体返回 `409 actor_pack_match_failed`，不会新增演员。目标不符返回 `409 actor_pack_show_mismatch`。只有 `migrateRoles:true` 才允许将匹配演员改为导师；普通编辑保留“有投票记录不能改身份”的限制。
+
+`apply_actor_pack` 不修改演员 ID、姓名、组别、顺序、演出状态、开锁票、公布状态、当前演员、投票、票数调整、观众或其他场次。转换角色的演员 `epoch` 加一，使旧规则下已发出的投票请求失效。所有图像先重编码到持久媒体目录，再在一个 revision 检查事务中逐人设置海报、头像、四档图及导师身份；操作记录包含包摘要、旧/新配置和保留的票数。相同请求重试不重复应用；不同请求重复导入也不叠加票数、演员或 epoch。服务启动和部署不会自动执行导入。操作与备份命令见 [决赛海报包说明](docs/ACTOR_PACKS.md)。
 
 片尾参数范围：BPM 40–240，rhythm 为 `straight|half|double|swing`，hue 0–360，saturation 0–100，density 10–180，speed 0.1–4，offsetMs −60000–60000。
 

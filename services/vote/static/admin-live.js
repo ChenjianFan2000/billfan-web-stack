@@ -1,5 +1,6 @@
-import {$,$$,node,button,toast,dateText,errorMessage,openModal,closeModal} from './ui.js?v=7';
-import {finaleTime} from './finale.js?v=7';
+import {$,$$,node,button,toast,dateText,errorMessage,openModal,closeModal} from './ui.js?v=8';
+import {finaleTime} from './finale.js?v=8';
+import {EGG_LEVELS, eggRanges, hasEggArtwork, applyEggArtwork} from './egg-art.js?v=8';
 
 const MODE_NAMES={vote:'投票 / 导师砸蛋',standby:'全场待机',mentor_result:'导师鸡蛋揭晓',raffle:'小旦口游泳抽奖',finale:'片尾曲星空'};
 const NICK_NAMES={active:'可展示',approved:'已通过',pending:'待审核',rejected:'已退回',unset:'未设置',legacy:'需更新格式'};
@@ -12,6 +13,8 @@ export function initAdminLive(client,{act,confirm}){
   let selectedIds=new Set(),selectionDirty=false,selectionExpired=false,remoteSelectionSignature='';
   let audienceOffset=0,audienceTotal=0,audienceLoading=false,audienceRequest=0,audienceLoadedFor='';
   let tick=0,lastRosterPoll=0,homeMode='',workflowBusy=false;
+  let previewRoster='',previewSignature='',previewLevel=0;
+  let actorPack=null,packLoading=false,packRequest=0;
   const live=()=>client.state?.live||{};
   const raffle=()=>live().raffle;
   const finale=()=>live().finale||{};
@@ -42,6 +45,9 @@ export function initAdminLive(client,{act,confirm}){
     $('#finale-seek-form button').disabled=!ready||live().mode!=='finale';
     $('#mentor-result-select').disabled=!ready||running;
     $('#mentor-result-form button').disabled=!ready||running||!$('#mentor-result-select').value;
+    $('#inspect-actor-pack').disabled=!ready||packLoading;
+    $('#apply-actor-pack').disabled=!ready||packLoading||!actorPack?.ready||actorPack.revision!==client.state?.revision;
+    if(actorPack?.ready&&actorPack.revision!==client.state?.revision)$('#actor-pack-status').textContent='现场状态已更新，请点击「导入决赛海报与谢幕图」重新检查后再导入。';
     $('#audience-previous').disabled=audienceLoading||audienceOffset===0;
     $('#audience-next').disabled=audienceLoading||audienceOffset+50>=audienceTotal;
     $('#refresh-audience').disabled=audienceLoading||!client.live;
@@ -52,12 +58,15 @@ export function initAdminLive(client,{act,confirm}){
     const slug=client.showSlug||client.state.show?.slug||'default';
     if(slug!==showSlug){
       showSlug=slug;homeMode='';prizeSignature='';mentorSignature='';lastSettings='';roundId='';players=[];
+      previewRoster='';previewSignature='';previewLevel=0;$('#egg-preview-select').replaceChildren();
+      actorPack=null;packLoading=false;++packRequest;$('#actor-pack-panel').hidden=true;$('#actor-pack-matches').replaceChildren();
       playerSignature='';selectedIds.clear();selectionDirty=false;selectionExpired=false;audienceOffset=0;audienceTotal=0;audienceLoadedFor='';
       ++audienceRequest;++rosterRequest;audienceLoading=false;rosterLoading=false;
       $('#raffle-prize-form').hidden=true;delete $('#finale-settings-form').dataset.dirty;delete $('#egg-threshold-form').dataset.dirty;
       $('#audience-list').replaceChildren();$('#audience-count').textContent='切到此页时加载观众名单。';
     }
     $('#open-stage-screen').href='/s/'+encodeURIComponent(slug)+'/screen';
+    $('#inspect-actor-pack').hidden=slug!=='show-e13d592d';
     const mode=live().mode||'vote';
     $('#live-mode-status').textContent=hasLive()?'当前：'+(MODE_NAMES[mode]||mode)+' · 手机与大屏跟随后台':'当前服务器尚未启用现场互动，请更新后端后重试。';
     $$('[data-scene]').forEach(b=>{b.classList.toggle('is-current',b.dataset.scene===mode);b.setAttribute('aria-pressed',String(b.dataset.scene===mode));});
@@ -92,7 +101,83 @@ export function initAdminLive(client,{act,confirm}){
       else if(mentors.some(c=>c.id===previous))select.value=previous;
     }
     if(!$('#egg-threshold-form').dataset.dirty)$('#egg-thresholds').value=(live().eggThresholds||[10,30,60]).join(',');
+    renderEggPreview(mentors);
   }
+  function renderEggPreview(mentors=(client.state?.contestants||[]).filter(c=>c.role==='mentor')){
+    const select=$('#egg-preview-select'),roster=JSON.stringify(mentors.map(c=>[c.id,c.name]));
+    if(roster!==previewRoster){
+      previewRoster=roster;const previous=select.value;select.replaceChildren();
+      mentors.forEach(c=>select.add(new Option(c.name,c.id)));
+      if(mentors.some(c=>c.id===previous))select.value=previous;
+      else if(mentors.some(c=>c.id===client.state?.currentId))select.value=client.state.currentId;
+    }
+    const actor=mentors.find(c=>c.id===select.value);
+    select.disabled=!actor;$('#egg-preview-content').hidden=!actor;
+    if(!actor){$('#egg-preview-status').textContent='将演员身份设为导师后，可在这里检查谢幕效果。';previewSignature='';return;}
+    const ranges=eggRanges(live().eggThresholds),artwork=hasEggArtwork(actor);
+    const signature=JSON.stringify([showSlug,actor.id,actor.name,actor.posterUrl,actor.eggVariants,ranges,previewLevel]);
+    if(signature===previewSignature)return;previewSignature=signature;
+    $('#egg-preview-status').textContent=artwork?'四档素材已就绪 · 完整构图展示':'尚未配置四档状态图 · 当前预览完整原海报';
+    $('#egg-preview-name').textContent=actor.name;
+    $('#egg-preview-stage').dataset.eggLevel=String(previewLevel);
+    $('#egg-preview-amount').textContent=ranges[previewLevel].minimum===null?'—':ranges[previewLevel].minimum.toLocaleString('zh-CN');
+    $('#egg-preview-label').textContent=EGG_LEVELS[previewLevel].label+' · '+ranges[previewLevel].label;
+    applyEggArtwork($('#egg-preview-image'),actor,previewLevel);
+    const grid=$('#egg-variant-grid');grid.replaceChildren();
+    EGG_LEVELS.forEach((level,index)=>{
+      const card=node('button','egg-variant-card'+(index===previewLevel?' is-selected':''));
+      card.type='button';card.dataset.local='';card.dataset.eggLevel=String(index);
+      card.setAttribute('aria-pressed',String(index===previewLevel));
+      card.setAttribute('aria-label','预览 '+actor.name+' · '+level.label+' · '+ranges[index].label);
+      const picture=node('img');picture.loading='lazy';applyEggArtwork(picture,actor,index);
+      card.append(picture,node('strong','',level.label),node('span','',ranges[index].label));
+      card.addEventListener('click',()=>{previewLevel=index;renderEggPreview();$('#egg-variant-grid [data-egg-level="'+index+'"]').focus();});grid.append(card);
+    });
+  }
+  function previewActor(id){
+    const actor=(client.state?.contestants||[]).find(c=>c.id===id&&c.role==='mentor');if(!actor)return;
+    $('[data-tab="live"]').click();$('#egg-preview-select').value=id;previewLevel=0;renderEggPreview();
+    $('#egg-preview-select').focus();$('#egg-preview-heading').scrollIntoView?.({behavior:'smooth',block:'start'});
+  }
+  async function inspectActorPack(){
+    if(!canAct()||packLoading||showSlug!=='show-e13d592d')return;
+    const token=context(),request=++packRequest;actorPack=null;packLoading=true;
+    $('#actor-pack-panel').hidden=false;$('#actor-pack-matches').replaceChildren();
+    $('#actor-pack-status').textContent='正在按姓名核对本场演员与全部海报…';availability();
+    try{
+      const pack=await client.api('/api/admin/actor-packs/finals-2026');
+      if(request!==packRequest||!sameContext(token))return;
+      actorPack=pack;$('#actor-pack-heading').textContent=pack.title||'决赛海报导入检查';
+      $('#actor-pack-status').textContent=pack.ready?'已逐一匹配 '+pack.matchedCount+' 位演员，每位包含完整海报与四档谢幕图。现有票数保持不变。':'匹配 '+pack.matchedCount+' / '+pack.actorCount+' 位演员，请先处理下列问题再导入。';
+      const list=$('#actor-pack-matches');
+      for(const actor of pack.actors||[]){
+        const row=node('div','actor-pack-match');
+        row.append(node('strong','',actor.name),node('span','',actor.roleChanges?'选手 → 导师':'导师 · 保持'),node('small','',actor.variantCount+' 档素材'));
+        list.append(row);
+      }
+      for(const issue of pack.issues||[])list.append(node('p','actor-pack-issue',(issue.name?issue.name+'：':'')+issue.message));
+    }catch(error){if(request===packRequest&&sameContext(token))$('#actor-pack-status').textContent=errorMessage(error);}
+    finally{if(request===packRequest){packLoading=false;availability();}}
+  }
+  $('#inspect-actor-pack').addEventListener('click',inspectActorPack);
+  $('#close-actor-pack').addEventListener('click',()=>{$('#actor-pack-panel').hidden=true;});
+  $('#apply-actor-pack').addEventListener('click',()=>{
+    if(!canAct()||!actorPack?.ready||actorPack.revision!==client.state?.revision)return;
+    const pack=actorPack,token=context();
+    confirm('导入 '+pack.matchedCount+' 位决赛演员的海报？','将逐一配置海报和四档谢幕图，并将这些演员设为导师。现有投票、票数、顺序及现场状态保持不变；导师之后送出的鸡蛋不可撤回。',async()=>{
+      if(!sameContext(token)||actorPack!==pack||pack.revision!==client.state?.revision){toast('场次或现场状态已更新，请重新检查导入名单。');return;}
+      const applyButton=$('#apply-actor-pack');applyButton.textContent='正在处理全部海报，请稍候…';
+      $('#actor-pack-status').textContent='正在保存完整海报与四档谢幕图，完成后会自动更新演员。';
+      try{
+        if(await act('apply_actor_pack',{packId:'finals-2026',migrateRoles:true},'决赛海报和四档谢幕图已全部导入')){
+          actorPack=null;$('#actor-pack-panel').hidden=true;renderEggPreview();
+        }
+      }finally{
+        applyButton.textContent='确认导入海报与四档状态';
+        if(sameContext(token)&&actorPack===pack){$('#actor-pack-status').textContent='本次导入尚未确认完成，请重新检查名单与素材状态。';availability();}
+      }
+    });
+  });
   function renderPrizes(){
     const list=prizes(),signature=JSON.stringify(list);
     if(signature!==prizeSignature){
@@ -272,6 +357,7 @@ export function initAdminLive(client,{act,confirm}){
   $$('[data-scene]').forEach(b=>b.addEventListener('click',()=>goMode(b.dataset.scene)));
   $('[data-scene-tab="raffle"]').addEventListener('click',()=>{$('#home-raffle').open=true;$('#home-raffle').scrollIntoView?.({behavior:'smooth',block:'start'});});
   $('#mentor-result-select').addEventListener('change',availability);
+  $('#egg-preview-select').addEventListener('change',()=>{previewLevel=0;renderEggPreview();});
   $('#mentor-result-form').addEventListener('submit',event=>{
     event.preventDefault();const c=(client.state?.contestants||[]).find(item=>item.id===$('#mentor-result-select').value&&item.role==='mentor');if(!c)return;
     if(!canAct()||raffle()?.status==='running')return;const token=context(),actorId=client.state.currentId;
@@ -379,5 +465,5 @@ export function initAdminLive(client,{act,confirm}){
   startTicker();
   window.addEventListener('pagehide',()=>{clearInterval(tick);tick=0;});
   window.addEventListener('pageshow',startTicker);
-  return {render,setBusy};
+  return {render,setBusy,previewActor};
 }

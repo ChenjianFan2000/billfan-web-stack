@@ -79,7 +79,7 @@ def migrate(store) -> None:
     with store.transaction():
         fields = {
             "users": {"nickname_status": "TEXT NOT NULL DEFAULT 'unset'", "nickname_reason": "TEXT NOT NULL DEFAULT ''"},
-            "contestants": {"role": "TEXT NOT NULL DEFAULT 'contestant'", "poster_url": "TEXT NOT NULL DEFAULT ''", "poster_face": "TEXT NOT NULL DEFAULT '{\"x\":50,\"y\":28,\"scale\":1.5}'"},
+            "contestants": {"role": "TEXT NOT NULL DEFAULT 'contestant'", "poster_url": "TEXT NOT NULL DEFAULT ''", "poster_face": "TEXT NOT NULL DEFAULT '{\"x\":50,\"y\":28,\"scale\":1.5}'", "portrait_url": "TEXT NOT NULL DEFAULT ''", "egg_variants": "TEXT NOT NULL DEFAULT '[]'"},
         }
         for table, additions in fields.items():
             columns = {row["name"] for row in store.db.execute(f"PRAGMA table_info({table})")}

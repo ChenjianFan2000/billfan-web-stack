@@ -212,7 +212,7 @@ class LiveMockApi extends MockApi {
     this.live={mode:'vote',eggThresholds:[10,30,60],prizes:[],raffle:null,finale:{bpm:140.95,rhythm:'straight',hue:225,saturation:78,density:70,speed:1,auto:true,offsetMs:0,playing:false,requestedPlaying:false,position:0,startedAt:0,revision:0}};
     this.users=[{id:'u_1',username:'善良的<svg onload=x>',nicknameStatus:'active',nicknameReason:'',lastSeenAt:Date.now(),active:true},{id:'u_2',username:'热情的小猫',nicknameStatus:'active',nicknameReason:'',lastSeenAt:Date.now(),active:true}];this.roster=[];
   }
-  state(admin=false){const state=super.state(admin);state.live=clone(this.live);state.contestants=state.contestants.map(c=>({...c,role:this.contestants.find(x=>x.id===c.id)?.role||'contestant',posterUrl:'',posterFace:{x:50,y:28,scale:1.5}}));return state;}
+  state(admin=false){const state=super.state(admin);state.live=clone(this.live);state.contestants=state.contestants.map(c=>{const actor=this.contestants.find(x=>x.id===c.id);return {...c,role:actor?.role||'contestant',posterUrl:actor?.posterUrl||'',portraitUrl:actor?.portraitUrl||'',eggVariants:actor?.eggVariants||[],posterFace:actor?.posterFace||{x:50,y:28,scale:1.5}};});return state;}
   async fetch(input,options={}){
     const url=new URL(String(input),ORIGIN);
     if(url.pathname==='/api/admin/audience')return this.json({users:this.users,total:this.users.length,offset:0,limit:50});
@@ -387,3 +387,47 @@ test('new admin: homepage freezes the playhead and detects a stale screen withou
   }finally{f.w.Date.now=originalNow;f.clean();}
 });
 test('new admin: no async errors',async()=>{await pause(30);assert.deepEqual(errors,[]);});
+
+
+test('admin previews all artwork levels locally without changing votes, publication or live mode',async()=>{
+  const server=new LiveMockApi();server.contestants[0].eggVariants=Array.from({length:4},(_,i)=>'/media/posters/preview-'+i+'.webp');
+  const f=await fixture('admin',{server});try{
+    await until(()=>!f.$('#lock-voting').disabled,'admin live');
+    const before=server.calls.filter(c=>c.method==='POST').length;
+    const preview=[...f.$$('.admin-contestant')[0].querySelectorAll('button')].find(b=>b.textContent==='预览谢幕');f.click(preview);
+    assert.equal(f.$('#panel-live').hidden,false);assert.equal(f.$$('.egg-variant-card').length,4);
+    f.click('.egg-variant-card[data-egg-level="3"]');
+    assert.equal(f.$('#egg-preview-amount').textContent,'60');assert.match(f.$('#egg-preview-image').src,/preview-3.webp$/);
+    assert.equal(f.$('.egg-variant-card[data-egg-level="3"]').getAttribute('aria-pressed'),'true');
+    assert.equal(server.calls.filter(c=>c.method==='POST').length,before);assert.equal(server.live.mode,'vote');assert.equal(server.contestants[0].published,false);assert.equal(server.contestants[0].rawVotes,2);
+    assert.equal(f.$('#inspect-actor-pack').hidden,true,'finals pack is absent from other shows');
+  }finally{f.clean();}
+});
+
+class PackMockApi extends LiveMockApi{
+  constructor(){super();this.showSlug='show-e13d592d';this.activeSlug=this.showSlug;this.shows.push({slug:this.showSlug,title:'旦口喜剧大赛决赛',url:'/s/'+this.showSlug});}
+  async fetch(input,options={}){
+    const url=new URL(String(input),ORIGIN);
+    if(url.pathname==='/api/admin/actor-packs/finals-2026')return this.json({packId:'finals-2026',title:'决赛海报',showSlug:this.showSlug,digest:'fixture',revision:this.revision,ready:true,actorCount:3,matchedCount:3,needsRoleMigration:true,issues:[],actors:this.contestants.map(c=>({id:c.id,name:c.name,roleChanges:c.role!=='mentor',variantCount:4}))});
+    return super.fetch(input,options);
+  }
+  action(body){
+    if(body.action!=='apply_actor_pack')return super.action(body);
+    assert.equal(body.packId,'finals-2026');assert.equal(body.migrateRoles,true);assert.equal(body.expectedRevision,this.revision);
+    this.contestants.forEach(c=>c.role='mentor');this.revision++;this.updateControl();return this.json({ok:true,state:this.state(true),replayed:false});
+  }
+}
+
+test('finals pack requires successful current preflight and confirms one atomic import',async()=>{
+  const server=new PackMockApi();const f=await fixture('admin',{url:ORIGIN+'/admin?show=show-e13d592d',server});try{
+    await until(()=>!f.$('#lock-voting').disabled,'admin live');assert.equal(f.$('#inspect-actor-pack').hidden,false);
+    f.click('#inspect-actor-pack');await until(()=>!f.$('#apply-actor-pack').disabled,'preflight ready');
+    assert.equal(f.$$('.actor-pack-match').length,3);f.click('#apply-actor-pack');
+    assert.equal(f.$('#confirm-dialog').hidden,false);
+    server.revision++;server.updateControl();await until(()=>f.$('#apply-actor-pack').disabled,'preflight invalidated');f.click('#confirm-submit');await pause(15);
+    assert.equal(server.calls.filter(c=>c.body?.action==='apply_actor_pack').length,0,'stale review cannot import');
+    f.click('#inspect-actor-pack');await until(()=>!f.$('#apply-actor-pack').disabled,'fresh preflight');
+    f.click('#apply-actor-pack');f.click('#confirm-submit');await until(()=>f.$('#actor-pack-panel').hidden,'import complete');
+    assert.equal(server.calls.filter(c=>c.body?.action==='apply_actor_pack').length,1);assert(server.contestants.every(c=>c.role==='mentor'));assert.equal(server.contestants[0].rawVotes,2);assert.equal(server.currentId,'c_1');
+  }finally{f.clean();}
+});

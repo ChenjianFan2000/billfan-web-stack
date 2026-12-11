@@ -82,3 +82,19 @@
 @keyframes ripple-out{from{transform:scale(.8);opacity:1}to{transform:scale(1.5);opacity:0}}
 @media(max-width:370px){.ticket.has-poster .performer-body{gap:12px}.ticket.has-poster .mascot.live-poster{max-width:none;width:105px;max-height:190px}.player-card.has-poster .player-poster{width:70px;height:105px}.player-card.has-poster .player-top{gap:8px}.player-card.has-poster .player-order{font-size:16px}}
 @media(prefers-reduced-motion:reduce){.public-main *,.public-main *:before,.public-main *:after{animation:none!important;transition:none!important}.replaying .egg-float{opacity:0}.replaying .egg-target{opacity:1;transform:none}.hit .egg-target .egg-impact{opacity:1;filter:none}}
+
+/* Phones share the exact public result and image level with the projector. */
+.mentor-result-mobile{padding:27px 19px 30px;text-align:center;background:radial-gradient(ellipse at 50% 30%,#ffdf76,#fff3d4 70%);border:1px solid #e2b56c;border-radius:20px;overflow:hidden}
+.mentor-result-mobile>.eyebrow{font-size:9px;letter-spacing:.18em;color:#9e4b25;margin:0 0 15px}
+.phone-result-kicker{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.08em;padding:6px 12px;border-radius:100px;background:#962419;color:#fff4d4;margin:0 0 12px}
+.mentor-result-mobile h1{font-size:30px;line-height:1.2;color:#6b2015;margin:0;overflow-wrap:anywhere;letter-spacing:-.03em}
+.phone-result-score{display:flex;justify-content:center;align-items:baseline;gap:12px;margin:6px 0 15px;color:#98271a}
+.phone-result-score strong{font-size:70px;font-weight:950;line-height:1.1;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.phone-result-score span{font-size:14px;font-weight:800}
+.phone-result-art{width:min(100%,290px);margin:0 auto 20px;padding:7px;background:#fff9e8;border:1px solid #e6c997;border-radius:10px;box-shadow:5px 7px 0 #b33a2021,0 12px 26px #8f351b16}
+.phone-result-art img{display:block;width:100%;height:auto;max-height:430px;min-height:120px;object-fit:contain;object-position:center;background:#f8ecd0;border-radius:5px}
+.phone-result-art figcaption{font-size:12px;font-weight:850;letter-spacing:.15em;color:#9b2b1d;padding:11px 6px 5px}
+.phone-result-caption{font-size:14px;line-height:1.7;font-weight:700;color:#91361e;margin:0}
+.phone-result-note{font-size:11px;color:#a26b46;margin:11px 0 0}
+.mentor-result-mobile[data-egg-level="3"]{background:radial-gradient(ellipse at 50% 30%,#ffc755,#ffe8b3 70%)}
+@media(min-width:640px){.mentor-result-mobile{padding:32px}.phone-result-art{width:300px}.phone-result-art img{max-height:470px}}
