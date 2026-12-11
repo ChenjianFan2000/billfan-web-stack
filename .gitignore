@@ -9,6 +9,7 @@
 /.pytest_cache/
 /.vote-test-venv/
 /.venv-vote/
+/.venv-audio/
 /test-results/
 /pytest-of-agent/
 /backups/

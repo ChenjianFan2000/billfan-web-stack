@@ -568,7 +568,14 @@ class LiveState:
         self.store.limits.check(limit_key, payload["sourceId"], interval)
         self.claim_clock(payload["sourceId"], admin_session)
         stamp = now_ms()
-        self.finale.update(position=payload["position"], startedAt=stamp,
+        position = payload["position"]
+        sampled_at = payload.get("sampledAt")
+        # A projector samples currentTime before its request travels to the server.
+        # Advance that sample by measured transit time, not by a whole RTT. Ignore
+        # uncalibrated/old timestamps rather than extrapolating a large clock error.
+        if playing and sampled_at is not None and -250 <= stamp - sampled_at <= 2000:
+            position = min(14400, position + max(0, stamp - sampled_at) / 1000)
+        self.finale.update(position=position, startedAt=stamp,
                            playing=playing,
                            clockSource="screen", screenSeenAt=stamp)
         if payload.get("ended", False):

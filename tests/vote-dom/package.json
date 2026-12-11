@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Development-only, non-visual DOM integration tests with mocked fetch and SSE.",
   "scripts": {
-    "test": "node --experimental-vm-modules --test test.mjs live-admin.test.mjs mobile-live.test.mjs screen.test.mjs"
+    "test": "node --experimental-vm-modules --test test.mjs live-admin.test.mjs mobile-live.test.mjs screen.test.mjs finale-rehearsal.test.mjs"
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"

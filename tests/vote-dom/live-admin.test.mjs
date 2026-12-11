@@ -335,7 +335,11 @@ test('new admin: finale settings survive stream refresh and transport follows se
   const f=await fixture('admin',{server:new LiveMockApi()});
   try{
     await until(()=>!f.$('#lock-voting').disabled,'admin live');f.click('[data-tab="live"]');assert.equal(f.$('#finale-play').disabled,true);f.click('#finale-prepare');await until(()=>!f.$('#finale-play').disabled,'finale ready');
-    f.input('#finale-bpm','136');f.input('#finale-offset','1500');f.$('#finale-auto').value='false';f.change('#finale-auto');f.server.updateControl();await pause(30);assert.equal(f.$('#finale-bpm').value,'136','unsaved parameters retained');f.submit('#finale-settings-form');await until(()=>f.server.live.finale.bpm===136&&!f.$('#finale-play').disabled,'params saved');assert.equal(f.server.live.finale.offsetMs,1500);assert.equal(f.server.live.finale.auto,false);
+    for(const key of ['bpm','rhythm','hue'])assert.equal(f.$('#finale-'+key).disabled,true,'Song-controlled setting stays locked in automatic mode');
+    for(const key of ['saturation','density','speed','offset'])assert.equal(f.$('#finale-'+key).disabled,false,'Automatic mode retains artistic master controls');
+    f.click('[data-finale-offset="20"]');f.server.updateControl();await pause(30);assert.equal(f.$('#finale-offset').value,'20','Unsaved alignment nudge survives a stream refresh');
+    f.$('#finale-auto').value='false';f.change('#finale-auto');assert.equal(f.$('#finale-bpm').disabled,false);
+    f.input('#finale-bpm','136');f.input('#finale-offset','1500');f.server.updateControl();await pause(30);assert.equal(f.$('#finale-bpm').value,'136','unsaved parameters retained');f.submit('#finale-settings-form');await until(()=>f.server.live.finale.bpm===136&&!f.$('#finale-play').disabled,'params saved');assert.equal(f.server.live.finale.offsetMs,1500);assert.equal(f.server.live.finale.auto,false);
     f.click('#finale-play');await until(()=>f.server.live.finale.playing&&!f.$('#finale-pause').disabled,'playing');f.click('#finale-pause');await until(()=>!f.server.live.finale.playing&&!f.$('#finale-play').disabled,'paused');f.input('#finale-seek','20');f.submit('#finale-seek-form');await until(()=>f.server.live.finale.position===20&&!f.$('#finale-reset').disabled,'seek');f.click('#finale-reset');f.click('#confirm-submit');await until(()=>f.server.live.finale.position===0,'reset');
     assert.equal(f.$('#open-stage-screen').getAttribute('href'),'/s/default/screen');
   }finally{f.clean();}

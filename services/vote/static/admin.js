@@ -1,7 +1,7 @@
-import {VoteClient} from './api.js?v=6';
-import {$,$$,node,button,toast,timeText,dateText,voteStatus,showStatus,errorMessage,setupModals,openModal,closeModal,renderConnection} from './ui.js?v=6';
-import {initAdminLive} from './admin-live.js?v=6';
-import {applyPortrait} from './portrait.js?v=6';
+import {VoteClient} from './api.js?v=7';
+import {$,$$,node,button,toast,timeText,dateText,voteStatus,showStatus,errorMessage,setupModals,openModal,closeModal,renderConnection} from './ui.js?v=7';
+import {initAdminLive} from './admin-live.js?v=7';
+import {applyPortrait} from './portrait.js?v=7';
 
 const client=new VoteClient(true);
 let busy=false, selected=new Set(), activeTab='lineup', confirmedAction=null;

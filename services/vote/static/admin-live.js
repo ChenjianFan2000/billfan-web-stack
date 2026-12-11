@@ -1,5 +1,5 @@
-import {$,$$,node,button,toast,dateText,errorMessage,openModal,closeModal} from './ui.js?v=6';
-import {finaleTime} from './finale.js?v=6';
+import {$,$$,node,button,toast,dateText,errorMessage,openModal,closeModal} from './ui.js?v=7';
+import {finaleTime} from './finale.js?v=7';
 
 const MODE_NAMES={vote:'投票 / 导师砸蛋',standby:'全场待机',mentor_result:'导师鸡蛋揭晓',raffle:'小旦口游泳抽奖',finale:'片尾曲星空'};
 const NICK_NAMES={active:'可展示',approved:'已通过',pending:'待审核',rejected:'已退回',unset:'未设置',legacy:'需更新格式'};
@@ -194,7 +194,9 @@ export function initAdminLive(client,{act,confirm}){
   }
   function renderRanges(){
     ['hue','saturation','density','speed'].forEach(key=>$('#finale-'+key+'-value').textContent=$('#finale-'+key).value+({hue:'°',saturation:'%',speed:'×'}[key]||''));
-    $('#finale-auto-hint').textContent=$('#finale-auto').value==='true'?'自动模式使用附件音频预分析的节奏、能量和段落变化。音画偏移用于对齐本机 MV；手动参数切换到手动模式后生效。':'手动模式按设定 BPM、节奏型和星空参数运行。演出过程中修改后点击「应用到全场」即可同步。';
+    const automatic=$('#finale-auto').value==='true';
+    ['bpm','rhythm','hue'].forEach(key=>$('#finale-'+key).disabled=automatic);
+    $('#finale-auto-hint').textContent=automatic?'自动模式使用这首歌的实测鼓点与分段配色：大色浪交替覆盖屏幕，全场共用音乐时间。BPM、节奏型、主色由歌曲控制；饱和度、密度、流速仍可调整。音画偏移每次可微调 20 毫秒，保存后全场生效。':'手动模式按设定 BPM、节奏型和主色编排星海。演出过程中修改后点击「应用到全场」即可同步；切回自动可恢复本曲鼓点与分段配色。';
   }
   function renderTime(){
     const now=client.now(),r=raffle(),p=r?.prize||prizes().find(item=>item.id===r?.prizeId);
@@ -342,6 +344,10 @@ export function initAdminLive(client,{act,confirm}){
   $('#finale-seek-form').addEventListener('submit',async event=>{event.preventDefault();const position=Number($('#finale-seek').value);if(Number.isFinite(position)&&position>=0&&position<=3600)await act('finale_transport',{command:'seek',position},'播放位置已同步');});
   $('#finale-settings-form').addEventListener('input',()=>{$('#finale-settings-form').dataset.dirty='true';renderRanges();});
   $('#finale-settings-form').addEventListener('change',()=>{$('#finale-settings-form').dataset.dirty='true';renderRanges();});
+  $$('[data-finale-offset]').forEach(button=>button.addEventListener('click',()=>{
+    $('#finale-offset').value=finite(Number($('#finale-offset').value)+Number(button.dataset.finaleOffset),-60000,60000);
+    $('#finale-settings-form').dataset.dirty='true';renderRanges();
+  }));
   $('#finale-settings-form').addEventListener('submit',async event=>{
     event.preventDefault();const settings={auto:$('#finale-auto').value==='true',bpm:Number($('#finale-bpm').value),rhythm:$('#finale-rhythm').value,hue:Number($('#finale-hue').value),saturation:Number($('#finale-saturation').value),density:Number($('#finale-density').value),speed:Number($('#finale-speed').value),offsetMs:Number($('#finale-offset').value)};
     if(await act('finale_settings',{settings},'星空参数已同步到全场')){delete $('#finale-settings-form').dataset.dirty;lastSettings='';renderFinale();}

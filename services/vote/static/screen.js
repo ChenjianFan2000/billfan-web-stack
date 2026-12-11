@@ -1,6 +1,6 @@
-import {VoteClient, requestId} from './api.js?v=6';
-import {Starfield, finaleTime, loadFinaleCues} from './finale.js?v=6';
-import {applyPortrait} from './portrait.js?v=6';
+import {VoteClient, requestId} from './api.js?v=7';
+import {Starfield, finaleTime, loadFinaleCues} from './finale.js?v=7';
+import {applyPortrait} from './portrait.js?v=7';
 
 const $ = selector => document.querySelector(selector);
 const make = (tag, className = '', text) => {const e=document.createElement(tag);e.className=className;if(text!==undefined)e.textContent=String(text);return e;};
@@ -235,7 +235,8 @@ async function sendClock(force=false){
   if(force)clockPending=true;
   if(clockInFlight)return;
   const finale=live().finale||{};if(!Number.isInteger(finale.revision))return;
-  const body={sourceId:clockSourceId,ended:video.ended,revision:finale.revision,position:Number(video.currentTime)||0,playing:actualMediaPlaying()};
+  // Scheduled/retried reports re-sample both the playhead and its calibrated time.
+  const body={sourceId:clockSourceId,ended:video.ended,revision:finale.revision,position:Number(video.currentTime)||0,sampledAt:client.now(),playing:actualMediaPlaying()};
   const signature=[body.revision,body.playing,body.ended].join(':');
   const urgent=force||clockPending,minimum=urgent?(signature!==lastClockSignature?160:720):2000;
   const elapsed=Date.now()-lastClockAt;

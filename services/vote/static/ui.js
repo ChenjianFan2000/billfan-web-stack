@@ -1,4 +1,4 @@
-import {feedback} from './effects.js?v=6';
+import {feedback} from './effects.js?v=7';
 
 export const $ = (selector, parent = document) => parent.querySelector(selector);
 export const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
