@@ -119,7 +119,7 @@
 | `GET /api/live/raffle/state` | 读取当前公共抽奖状态和个人进度，不自动加入 |
 | `GET /api/admin/audience` | `offset`、`limit`（1–200）、`q`、`active`；后台分页昵称与在线名单 |
 | `GET /api/admin/raffle/players` | `{roundId,activePlayers:[{id,username,progress,active,lastSeenAt}],selectedUserIds,serverTime,revision,streamId}` |
-| `POST /api/admin/posters` | 原始 JPEG/PNG/WebP 字节及对应 Content-Type，最大 3 MiB；返回服务器生成的 `posterUrl`、宽高及字节数 |
+| `POST /api/admin/posters` | 原始 JPEG/PNG/WebP 字节及对应 Content-Type，最大 3 MiB；返回服务器生成的 `url`、宽高及字节数 |
 | `GET /media/posters/<hash>.webp`（公开） | 已重编码的不可变海报，散列文件名，长期缓存 |
 | `POST /api/admin/finale/clock-claim` | `{sourceId,takeover?:false,release?:false}`；10秒时钟占用，接管/释放均记录审计 |
 | `POST /api/admin/finale/clock` | `{sourceId,revision:finale.revision,position:秒,sampledAt?:Unix毫秒\|null,playing:boolean,ended?:boolean}`；旧控制版本返回409，不递增控制版本 |
@@ -137,15 +137,19 @@
 | `nickname_review` | `userId,decision:"approve"|"reject",reason?:string`；退回需理由 |
 | `live_mode` | `mode:"vote"|"standby"|"mentor_result"|"raffle"|"finale"`；导师结果额外 `contestantId`，要求导师已锁票且已公布 |
 | `live_settings` | `eggThresholds:int[]`，1–8个正整数，严格递增 |
-| `raffle_prize` | `prize:{id?,name,description,duration:10..600,winnerCount:1..50,weights:[{minProgress,weight}]}` |
+| `raffle_prize` | `prize:{id?,name,description,duration:10..600,winnerCount:1..50,rankingBias:0..100}` |
 | `raffle_delete_prize` | `prizeId`；不能删除进行中的奖种 |
 | `raffle_start` | `prizeId`；创建新轮并切入抽奖，不能重开尚未结束的轮次 |
 | `raffle_select` | `userIds:string[]`；完整替换指定名单；新增者需活跃，已指定者可保留；人数不超过奖项名额 |
-| `raffle_finish` | 无，提前结算；自然到时由服务器结算 |
+| `raffle_finish` | `userIds?:string[]`；省略时使用已保存指定名单，传数组时同事务替换指定名单并开奖，空数组清空指定。自然到时由服务器结算 |
 | `finale_settings` | `settings:{bpm?,rhythm?,hue?,saturation?,density?,speed?,auto?,offsetMs?}` |
 | `finale_transport` | `command:"play"|"pause"|"seek"|"reset",position?:秒`；seek必填position |
 
-概率权重必须为正且不随进度下降，第一档 `minProgress=0`，最多12档。开奖先保留已指定者，再按权重随机抽取剩余名额且不重复。普通接口不返回指定名单。历史轮次/奖种快照/最终名单可从完整导出取得。
+`rankingBias` 是有限数字，允许小数，默认 50。0 为完全等概率；0–100 之间按已确认进度的排名连续偏向领先者，同进度者权重相同；100 为严格按进度降序、加入时间升序、身份 ID 升序取前 N 位。开奖先保留已指定者，再按此规则抽取剩余名额且不重复。
+
+兼容旧 `weights:[{minProgress,weight}]` 请求与已存奖种；只提交旧 weights 时沿用原算法，不自动换算为滑条值。旧权重仍需为正且不随进度下降，第一档 `minProgress=0`，最多 12 档。新 UI 保存时显式传 `rankingBias`，进行中轮次使用启动时快照。普通接口不返回指定名单。历史轮次/奖种快照/最终名单可从完整导出取得。
+
+`posterFace` 的 x/y 为海报中裁切中心的百分比（0–100），scale 为 1–8 倍缩放。完整海报与头像裁切独立显示；头像按原图宽高计算，边缘自动限位以避免空白。
 
 片尾参数范围：BPM 40–240，rhythm 为 `straight|half|double|swing`，hue 0–360，saturation 0–100，density 10–180，speed 0.1–4，offsetMs −60000–60000。
 
@@ -181,11 +185,11 @@
 
 - `raffle`：约1秒一次，`{roundId,participants,peers,status,endsAt,serverTime,revision,streamId}`。
 - `raffle_admin`：仅后台，约3秒一次，与后台完整参赛名单接口相同。
-- `finale_clock`：有时钟报告时最多约2秒一次，`{finale,serverTime,revision,streamId}`。
+- `finale_clock`：播放、缓冲、暂停、结束等关键状态变化立即推送；同状态位置修正仍约 2 秒一次。结构为 `{finale,serverTime,revision,streamId}`。
 
 客户端先验证 `streamId` 和场次控制 `revision`，再验证轮次或 `finale.revision`，最后检查采样时间。旧快照不能覆盖更晚的进度或媒体时间。模式变化继续通过立即发送的 `state/admin_state` 通知。
 
-`finale.position` 是 `startedAt` 时刻的位置；播放时加 `(服务器当前时间-startedAt)/1000`。`requestedPlaying` 是后台的播放意图，`playing` 是视频实际可用状态：视频缓冲会令 playing=false，但不撤销后台播放意图。大屏恢复后可继续播放并报告新的有效时钟，避免缓冲导致循环暂停。大屏失联8秒后冻结，明确释放时恢复服务器时钟。移动端不下载视频或原始音频。
+`finale.position` 是 `startedAt` 时刻的位置；播放时加 `(服务器当前时间-startedAt)/1000`。大屏已准备且未明确 release 时，后台 play/seek 先保留位置，等大屏实际媒体事件再推进手机时钟。10 秒租约过期只允许其他大屏认领，不会因标签页节流自动切回服务器时钟。尚未准备大屏或已经 release 时使用服务器时钟。默认 `offsetMs=0`，无预滚提前量。`requestedPlaying` 是后台的播放意图，`playing` 是视频实际可用状态：视频缓冲会令 playing=false，但不撤销后台播放意图。大屏恢复后可继续播放并报告新的有效时钟，避免缓冲导致循环暂停。大屏失联8秒后冻结，明确释放时恢复服务器时钟。移动端不下载视频或原始音频。
 
 ### 大屏播放采样时间
 

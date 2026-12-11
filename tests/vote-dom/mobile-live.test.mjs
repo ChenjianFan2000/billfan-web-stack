@@ -19,26 +19,133 @@ async function fixture(initial=snapshot()){
   const errors=[],virtualConsole=new VirtualConsole();virtualConsole.on('jsdomError',error=>errors.push(String(error)));
   const dom=new JSDOM(await fs.readFile(path.join(ROOT,'index.html'),'utf8'),{url:'https://vote.billfan.cn/s/default',runScripts:'outside-only',virtualConsole});
   const w=dom.window;Object.defineProperty(w.document,'hidden',{value:false,writable:true,configurable:true});
+  w.requestAnimationFrame=()=>1;w.cancelAnimationFrame=()=>{};
+  w.HTMLCanvasElement.prototype.getContext=()=>({setTransform(){}});
+  w.fetch=async()=>({ok:true,json:async()=>({version:1,duration:180,bpm:140,cues:[],beats:[]})});
   w.addEventListener('error',event=>errors.push(event.error?.stack||event.message));
   const context=dom.getInternalVMContext(),modules=new Map();
   async function load(file){
-    if(modules.has(file))return modules.get(file);
-    const module=new vm.SourceTextModule(await fs.readFile(file,'utf8'),{context,identifier:file});modules.set(file,module);
-    await module.link((specifier,reference)=>load(path.resolve(path.dirname(reference.identifier),specifier.split('?')[0])));return module;
+    if(!modules.has(file))modules.set(file,(async()=>{
+      const module=new vm.SourceTextModule(await fs.readFile(file,'utf8'),{context,identifier:file,importModuleDynamically:async(specifier,reference)=>{
+        const imported=await load(path.resolve(path.dirname(reference.identifier),specifier.split('?')[0]));
+        if(imported.status==='linked')await imported.evaluate();return imported;
+      }});
+      await module.link((specifier,reference)=>load(path.resolve(path.dirname(reference.identifier),specifier.split('?')[0])));return module;
+    })());
+    return modules.get(file);
   }
   const module=await load(path.join(ROOT,'mobile-live.js'));await module.evaluate();
   const client=new w.EventTarget();
-  Object.assign(client,{state:initial,live:true,identityEpoch:0,contextEpoch:0,pending:new Set(),nextVoteAt:0,progressCalls:[],joinCalls:[],recoveryCalls:[],accepted:[]});
+  Object.assign(client,{state:initial,live:true,identityEpoch:0,contextEpoch:0,pending:new Set(),nextVoteAt:0,progressCalls:[],joinCalls:[],voteCalls:[],recoveryCalls:[],accepted:[]});
   client.now=()=>Date.now();
   client.raffleProgress=payload=>{const wait=deferred();client.progressCalls.push({payload,...wait});return wait.promise;};
   client.joinRaffle=roundId=>{const wait=deferred();client.joinCalls.push({roundId,...wait});return wait.promise;};
+  client.vote=(actor,voted)=>{const wait=deferred();client.voteCalls.push({actor,voted,...wait});return wait.promise;};
   client.api=endpoint=>{const wait=deferred();client.recoveryCalls.push({endpoint,...wait});return wait.promise;};
   client.acceptRaffleMe=progress=>{client.accepted.push(progress);client.state.me.raffle=progress;};
   const mobile=new module.namespace.LiveMobile(client,{editNickname(){}});mobile.render();w.clearInterval(mobile.tickTimer);
   const change=state=>{client.state=state;client.dispatchEvent(new w.CustomEvent('change',{detail:state}));};
-  const close=()=>{mobile.sensor.destroy();w.clearInterval(mobile.tickTimer);dom.window.close();assert.deepEqual(errors,[],'No UI runtime errors');};
-  return {client,mobile,change,close,window:w};
+  const close=()=>{mobile.sensor.destroy();mobile.starfield?.destroy?.();w.clearInterval(mobile.tickTimer);dom.window.close();assert.deepEqual(errors,[],'No UI runtime errors');};
+  return {client,mobile,change,close,w,window:w};
 }
+
+const mentorSnapshot=(id='c_mentor')=>{
+  const state=snapshot();state.live.mode='vote';state.currentId=id;
+  state.contestants=[{id,name:'本场导师',role:'mentor',voting:'open',epoch:1,posterUrl:'/media/posters/portrait.webp',posterFace:{x:42,y:24,scale:4}}];
+  return state;
+};
+
+test('confirmed egg waits for the gesture to settle, and replay never submits another vote',async()=>{
+  const f=await fixture(mentorSnapshot());let stamp=1000;f.w.Date.now=()=>stamp;
+  try{
+    await f.mobile.arm();const throwing=f.mobile.throwEgg('motion');
+    assert.equal(f.client.voteCalls.length,1);assert.equal(f.mobile.throwing,true);
+    assert.equal(f.mobile.mentor.classList.contains('replaying'),false,'Unconfirmed votes never play a hit');
+    f.client.state.me.votes=['c_mentor'];f.client.voteCalls[0].resolve(true);await throwing;
+    assert.equal(f.mobile.replayPhase,'waiting');
+    stamp=2150;f.mobile.lastStrongMotionAt=2100;f.mobile.tryEggReplay();
+    assert.equal(f.mobile.replayPhase,'waiting','Moving phone still gets a brief settling beat');
+    stamp=2500;f.mobile.tryEggReplay();
+    assert.equal(f.mobile.replayPhase,'flying');assert.equal(f.mobile.mentor.classList.contains('replaying'),true);
+    assert.ok(f.mobile.mentor.querySelector('.egg-target-body .egg-impact'),'Every splat stays clipped to the character body');
+    f.mobile.clearEggReplay();f.mobile.replayEgg();
+    assert.equal(f.mobile.replayPhase,'flying');assert.equal(f.client.voteCalls.length,1,'Watch again is animation only');
+  }finally{f.close();}
+});
+
+test('egg replay survives going into the background and waits until the phone is visible again',async()=>{
+  const f=await fixture(mentorSnapshot());let stamp=1000;f.w.Date.now=()=>stamp;
+  try{
+    await f.mobile.arm();const throwing=f.mobile.throwEgg('motion');
+    f.w.document.hidden=true;f.w.document.dispatchEvent(new f.w.Event('visibilitychange'));
+    f.client.state.me.votes=['c_mentor'];f.client.voteCalls[0].resolve(true);await throwing;
+    stamp=10000;f.mobile.tryEggReplay();assert.equal(f.mobile.replayPhase,'waiting');
+    assert.equal(f.mobile.replayTimer,0,'No animation/timer keeps running behind another app');
+    f.w.document.hidden=false;f.w.document.dispatchEvent(new f.w.Event('visibilitychange'));
+    assert.equal(f.mobile.replayPhase,'flying');assert.equal(f.client.voteCalls.length,1);
+  }finally{f.close();}
+});
+
+test('old mentor replies cannot animate or release a new mentor throw, and failed votes have no hit',async()=>{
+  const f=await fixture(mentorSnapshot());
+  try{
+    await f.mobile.arm();const first=f.mobile.throwEgg();
+    f.change(mentorSnapshot('c_next'));await f.mobile.arm();const second=f.mobile.throwEgg();
+    const request=f.mobile.throwRequest;assert.equal(f.client.voteCalls.length,2);
+    f.client.voteCalls[0].resolve(true);await first;
+    assert.equal(f.mobile.throwRequest,request);assert.equal(f.mobile.throwing,true);assert.equal(f.mobile.eggReplay,null);
+    f.client.voteCalls[1].reject(new Error('已锁票'));await second;
+    assert.equal(f.mobile.eggReplay,null);assert.equal(f.mobile.mentor.classList.contains('hit'),false);
+  }finally{f.close();}
+});
+
+test('queued egg is cleared when identity or show changes even with the same mentor ID',async()=>{
+  const f=await fixture(mentorSnapshot());
+  try{
+    await f.mobile.arm();const throwing=f.mobile.throwEgg('motion');
+    f.client.state.me.votes=['c_mentor'];f.client.voteCalls[0].resolve(true);await throwing;
+    assert.ok(f.mobile.eggReplay);
+    f.client.contextEpoch++;f.client.identityEpoch++;f.change(mentorSnapshot());
+    assert.equal(f.mobile.eggReplay,null);assert.equal(f.mobile.replayTimer,0);assert.equal(f.mobile.mentor.classList.contains('hit'),false);
+  }finally{f.close();}
+});
+
+test('raffle updates retain swimmer nodes and show the collection notice without replaying winners',async()=>{
+  const state=snapshot();state.live.raffle.peers=[{id:'u_peer',username:'同行的观众',progress:5}];
+  const f=await fixture(state);
+  try{
+    const peer=f.mobile.panel.querySelector('.peer-swimmer');
+    state.live.raffle.peers[0].progress=20;f.change(state);
+    assert.equal(f.mobile.panel.querySelector('.peer-swimmer'),peer,'Position changes can animate on the existing node');
+    state.live.raffle.status='finished';state.live.raffle.winners=[{id:'u_first',username:'开心的小猫'}];f.change(state);
+    const winner=f.mobile.panel.querySelector('.raffle-winners li');
+    assert.equal(f.mobile.panel.querySelector('.raffle-collection').textContent,'结束后到台侧领取');
+    assert.equal(f.mobile.panel.querySelector('.raffle-result-title').textContent,'幸运是你！');
+    f.change(state);assert.equal(f.mobile.panel.querySelector('.raffle-winners li'),winner,'Unchanged broadcasts do not restart the award reveal');
+  }finally{f.close();}
+});
+
+test('phone finale starts from actual media state without a second mobile click or preroll',async()=>{
+  const state=snapshot();state.live.mode='finale';
+  state.live.finale={revision:1,position:0,startedAt:Date.now(),offsetMs:0,requestedPlaying:true,playing:false,clockSource:'screen',screenSeenAt:Date.now()};
+  const f=await fixture(state);
+  try{
+    await f.mobile.renderFinale();
+    const view=f.mobile.panel.querySelector('.phone-finale');
+    assert.ok(f.mobile.starfield,'The real starfield module loads automatically');
+    assert.equal(view.classList.contains('playing'),false,'Phones wait while the MV has not started');
+    assert.match(f.mobile.panel.querySelector('.finale-play-status').textContent,/MV 起播/);
+    state.live.finale={...state.live.finale,playing:true,position:0.03,startedAt:Date.now()};f.change(state);
+    await f.mobile.renderFinale();
+    assert.equal(view.classList.contains('playing'),true);
+    assert.equal(f.mobile.starfield.final.position,0.03);assert.equal(f.mobile.starfield.final.offsetMs,0);
+    assert.equal(f.mobile.starfield.running,true,'Actual playback immediately reaches the mobile renderer');
+    state.live.finale={...state.live.finale,playing:false,requestedPlaying:false,position:5};f.change(state);
+    await f.mobile.renderFinale();assert.equal(view.classList.contains('playing'),false);assert.equal(f.mobile.starfield.final.position,5);
+    assert.match(f.mobile.panel.querySelector('.finale-play-status').textContent,/已暂停/);
+    assert.equal(f.mobile.panel.querySelector('audio,video'),null,'The phone needs no autoplay permission or media download');
+  }finally{f.close();}
+});
 
 test('mobile progress: new round can submit while old round awaits network, and old finally preserves new slot',async()=>{
   const f=await fixture();

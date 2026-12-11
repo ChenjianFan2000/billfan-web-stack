@@ -1,3 +1,5 @@
+import {feedback} from './effects.js?v=7';
+
 export const $ = (selector, parent = document) => parent.querySelector(selector);
 export const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
 export function node(tag, classes, text) {
@@ -14,6 +16,7 @@ let toastTimer;
 export function toast(message, duration = 4500) {
   const box = $('#toast'); if (!box) return;
   clearTimeout(toastTimer); box.textContent = message; box.hidden = false;
+  feedback(box, 'fade', {duration: 180});
   toastTimer = setTimeout(() => { box.hidden = true; }, duration);
 }
 export const timeText = value => new Date(value).toLocaleTimeString('zh-CN', {hour:'2-digit',minute:'2-digit',hour12:false});
@@ -31,6 +34,7 @@ export function openModal(backdrop) {
   previousFocus = document.activeElement; activeModal = backdrop;
   backdrop.hidden = false; document.body.style.overflow = 'hidden';
   const box = $('[role="dialog"]', backdrop); box.focus();
+  feedback(backdrop, 'fade', {duration: 200}); feedback(box, 'modal');
 }
 export function closeModal(backdrop = activeModal) {
   if (!backdrop) return; backdrop.hidden = true; document.body.style.overflow = '';

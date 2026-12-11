@@ -61,13 +61,13 @@ test('screen follows standby, actor poster, published mentor results and capped 
     h.changeLive({mode:'vote'});assert.equal($('#scene-performer').hidden,false);assert.equal($('#screen-performer-name').textContent,'导师甲');
     h.changeLive({mode:'mentor_result',resultContestantId:'c1'});assert.equal($('#egg-count').textContent,'—');
     h.client.state.contestants[0]={...h.client.state.contestants[0],published:true,votes:128};h.changeLive({mode:'mentor_result'});
-    assert.equal($('#egg-count').textContent,'128');assert.equal($('#projector-frame').dataset.eggLevel,'3');assert($('#result-face').style.transform.includes('1.5'));
+    assert.equal($('#egg-count').textContent,'128');assert.equal($('#projector-frame').dataset.eggLevel,'3');assert.equal($('#result-face').style.position,'absolute');assert.equal($('#egg-environment').parentElement.className,'comic-body');assert.equal(h.w.document.querySelectorAll('.ground-splat,.flying-egg').length,0);
     const peers=Array.from({length:200},(_,i)=>({id:'u'+i,username:'快乐的观众'+i,progress:i*2}));
     h.changeLive({mode:'raffle',raffle:{id:'r1',prize:{name:'快乐礼物',description:'一份惊喜'},status:'running',participants:200,endsAt:Date.now()+60000,peers,winners:[]}});
     assert.equal(h.w.document.querySelectorAll('.swimmer').length,8);
     assert.equal($('#raffle-players').textContent,'200 位小旦口正在现场');
     h.changeLive({raffle:{...h.client.state.live.raffle,status:'finished',winners:peers.slice(0,40)}});
-    assert.equal($('#winner-overlay').hidden,false);assert.equal(h.w.document.querySelectorAll('.winner-card').length,24);assert.match($('.winner-footer').textContent,/第 1 \/ 2 页/);
+    assert.equal($('#winner-overlay').hidden,false);assert.equal(h.w.document.querySelectorAll('.winner-card').length,24);assert.match($('.winner-footer').textContent,/第 1 \/ 2 页/);assert.match($('.winner-footer').textContent,/结束后到台侧领取/);
     assert.deepEqual(h.errors,[]);
   }finally{h.close();}
 });
@@ -145,6 +145,122 @@ test('clock requires admin, explicit takeover, stable source ID, buffering repor
     const report=h.calls.find(c=>c.path.endsWith('/clock'));assert.equal(report.body.sourceId,'screen-unique-test-id');assert.equal(report.body.revision,2);assert.equal(typeof report.body.playing,'boolean');
     assert(report.body.sampledAt>=sampledAfter&&report.body.sampledAt<=Date.now()+125,'projector sends the calibrated server time of its media sample');
     clock.checked=false;clock.dispatchEvent(new h.w.Event('change'));await pause(20);assert(h.calls.some(c=>c.body?.release===true));assert.match($('#clock-help').textContent,/已停用/);
+    assert.deepEqual(h.errors,[]);
+  }finally{h.close();}
+});
+
+
+test('portrait crops use the full poster coordinates and follow a replacement image',async()=>{
+  const h=await harness();try{
+    const $=s=>h.w.document.querySelector(s);
+    h.client.state.contestants[0]={...h.client.state.contestants[0],posterUrl:'/media/posters/first.webp',posterFace:{x:52,y:20,scale:3},published:true,votes:1};
+    h.changeLive({mode:'mentor_result',resultContestantId:'c1'});
+    const face=$('#result-face');
+    Object.defineProperty(face,'naturalWidth',{value:1000,configurable:true});Object.defineProperty(face,'naturalHeight',{value:1500,configurable:true});face.dispatchEvent(new h.w.Event('load'));
+    assert.equal(face.style.width,'300%');assert.equal(face.style.height,'450%');assert.equal(face.style.left,'-106%');assert.equal(face.style.top,'-40%');
+    assert.equal($('#egg-environment').children.length,1,'one egg must not create several visible eggs');
+    const firstSplat=$('#egg-environment').firstElementChild;
+    h.changeLive({mode:'mentor_result'});assert.equal($('#egg-environment').firstElementChild,firstSplat,'ordinary snapshots keep the reveal instead of restarting it');
+    h.client.state.contestants[0]={...h.client.state.contestants[0],posterUrl:'/media/posters/replaced.webp',posterFace:{x:100,y:0,scale:8}};
+    h.changeLive({mode:'mentor_result'});
+    assert.match(face.src,/replaced.webp$/);assert.equal(face.style.left,'-700%');assert.equal(face.style.top,'0%');assert.equal(face.style.height,'1200%');
+    h.changeLive({mode:'vote'});assert.match($('#screen-poster').src,/replaced.webp$/);assert.match($('#screen-poster').style.objectPosition,/^center(?: center)?$/);assert.match($('#screen-poster').alt,/完整演出海报/);
+    assert.deepEqual(h.errors,[]);
+  }finally{h.close();}
+});
+
+test('choosing a local MV automatically prepares its clock and waits for real playback at zero',async()=>{
+  const h=await harness();try{
+    const $=s=>h.w.document.querySelector(s);h.selectFile();await pause(25);
+    assert.equal($('#screen-clock').checked,true);
+    assert(h.calls.some(c=>c.path.endsWith('/clock-claim')&&c.body.takeover===false));
+    h.setBlocked(true);
+    h.changeLive({mode:'finale',finale:{...h.client.state.live.finale,playing:false,requestedPlaying:true,position:0,startedAt:Date.now()-4000,clockSource:'screen',revision:2}});
+    await pause(40);
+    assert.equal($('#local-video').currentTime,0,'a prepared MV starts at the first frame with no pre-roll');
+    assert.equal($('#local-video').paused,true);
+    assert.equal(h.calls.filter(c=>c.path.endsWith('/clock')).some(c=>c.body.playing),false,'a blocked play request cannot start the phone clock');
+    h.setBlocked(false);$('#resume-media').click();
+    await until(()=>h.calls.some(c=>c.path.endsWith('/clock')&&c.body.playing===true),'playing report');
+    const playingAt=h.calls.length;
+    $('#local-video').dispatchEvent(new h.w.Event('waiting'));
+    await until(()=>h.calls.slice(playingAt).some(c=>c.path.endsWith('/clock')&&c.body.playing===false),'immediate buffering report');
+    assert.deepEqual(h.errors,[]);
+  }finally{h.close();}
+});
+
+test('opting out of the media clock is preserved when a replacement MV is selected',async()=>{
+  const h=await harness();try{
+    const $=s=>h.w.document.querySelector(s);h.selectFile();await pause(25);
+    const clock=$('#screen-clock');clock.checked=false;clock.dispatchEvent(new h.w.Event('change'));await pause(25);
+    const claimCount=h.calls.filter(c=>c.path.endsWith('/clock-claim')&&!c.body.release).length;
+    h.selectFile();await pause(25);
+    assert.equal(clock.checked,false);
+    assert.equal(h.calls.filter(c=>c.path.endsWith('/clock-claim')&&!c.body.release).length,claimCount);
+    assert.deepEqual(h.errors,[]);
+  }finally{h.close();}
+});
+
+
+test('a prepared clock renews while the stage is still waiting for the finale',async()=>{
+  const h=await harness();try{
+    const $=s=>h.w.document.querySelector(s);h.selectFile();await pause(25);
+    const before=h.calls.filter(c=>c.path.endsWith('/clock-claim')).length;
+    const future=h.w.Date.now()+5000;h.w.Date.now=()=>future;
+    await until(()=>h.calls.filter(c=>c.path.endsWith('/clock-claim')).length>before,'standby clock renewal');
+    assert.equal($('#screen-clock').checked,true);
+    assert(h.calls.filter(c=>c.path.endsWith('/clock-claim')).every(c=>!c.body.takeover));
+    assert.equal(h.calls.some(c=>c.path.endsWith('/clock')),false,'preparing must not start a media clock outside the finale');
+    assert.deepEqual(h.errors,[]);
+  }finally{h.close();}
+});
+
+test('returning to the foreground waits for fresh controls and a delayed play cannot resume a hidden tab',async()=>{
+  const h=await harness();try{
+    const $=s=>h.w.document.querySelector(s);h.selectFile();await pause(25);
+    h.changeLive({mode:'finale',finale:{...h.client.state.live.finale,playing:true,requestedPlaying:true,revision:2}});await pause(25);
+    const video=$('#local-video');assert.equal(video.paused,false);
+    let hidden=true;Object.defineProperty(h.w.document,'hidden',{get:()=>hidden,configurable:true});
+    h.client.live=false;h.w.document.dispatchEvent(new h.w.Event('visibilitychange'));assert.equal(video.paused,true);
+    hidden=false;h.w.document.dispatchEvent(new h.w.Event('visibilitychange'));await pause(25);
+    assert.equal(video.paused,true,'cached requestedPlaying must not restart the MV before the resumed stream snapshot');
+    h.changeLive({finale:{...h.client.state.live.finale,playing:false,requestedPlaying:false,position:7,revision:3}});
+    h.client.live=true;h.client.dispatchEvent(new h.w.CustomEvent('connection'));await pause(25);
+    assert.equal(video.paused,true);assert.equal(video.currentTime,7);
+    let finishPlay;video.play=()=>new Promise(resolve=>{finishPlay=()=>{video.paused=false;video.dispatchEvent(new h.w.Event('playing'));resolve();};});
+    h.changeLive({finale:{...h.client.state.live.finale,playing:true,requestedPlaying:true,revision:4}});
+    assert.equal(typeof finishPlay,'function');hidden=true;h.client.live=false;h.w.document.dispatchEvent(new h.w.Event('visibilitychange'));
+    finishPlay();await pause(25);assert.equal(video.paused,true,'a late play promise must re-check visibility');
+    assert.deepEqual(h.errors,[]);
+  }finally{h.close();}
+});
+
+test('a delayed media activation cannot undo a newer host seek command',async()=>{
+  const h=await harness();try{
+    const $=s=>h.w.document.querySelector(s);h.selectFile();await pause(25);h.changeLive({mode:'finale'});
+    const video=$('#local-video');let finishPlay;
+    video.play=()=>new Promise(resolve=>{finishPlay=()=>{video.paused=false;video.dispatchEvent(new h.w.Event('playing'));resolve();};});
+    $('#activate-media').click();assert.equal(typeof finishPlay,'function');
+    h.changeLive({finale:{...h.client.state.live.finale,position:7,playing:false,requestedPlaying:false,revision:2}});
+    finishPlay();await pause(25);assert.equal(video.currentTime,7);assert.equal(video.paused,true);
+    assert.deepEqual(h.errors,[]);
+  }finally{h.close();}
+});
+
+test('a late clock-release failure cannot enable a clock in a different show',async()=>{
+  const h=await harness();try{
+    const $=s=>h.w.document.querySelector(s);h.selectFile();await pause(25);
+    const api=h.client.api.bind(h.client);let rejectRelease;
+    h.client.api=async(path,options={})=>{
+      if(options.body&&JSON.parse(options.body).release)return new Promise((resolve,reject)=>{rejectRelease=reject;});
+      return api(path,options);
+    };
+    const clock=$('#screen-clock');clock.checked=false;clock.dispatchEvent(new h.w.Event('change'));
+    await until(()=>typeof rejectRelease==='function','release request');
+    h.client.showSlug='next-show';h.client.update({show:{slug:'next-show'}});
+    rejectRelease(new h.w.DOMException('old show request','AbortError'));await pause(25);
+    assert.equal(clock.checked,false);assert.equal(clock.disabled,false);
+    h.selectFile();await pause(25);assert.equal(clock.checked,false,'the explicit opt-out must survive the old release response');
     assert.deepEqual(h.errors,[]);
   }finally{h.close();}
 });

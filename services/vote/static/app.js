@@ -1,6 +1,7 @@
-import {VoteClient, storedPreference, setPreference} from './api.js?v=4';
-import {$, $$, node, button, toast, timeText, voteStatus, showStatus, errorMessage, setupModals, openModal, closeModal, renderConnection} from './ui.js?v=4';
-import {LiveMobile} from './mobile-live.js?v=6';
+import {VoteClient, storedPreference, setPreference} from './api.js?v=7';
+import {$, $$, node, button, toast, timeText, voteStatus, showStatus, errorMessage, setupModals, openModal, closeModal, renderConnection} from './ui.js?v=7';
+import {LiveMobile} from './mobile-live.js?v=7';
+import {feedback} from './effects.js?v=7';
 
 const client = new VoteClient();
 const page = document.body.dataset.page;
@@ -28,6 +29,11 @@ function adjustmentList(contestant, target) {
 function renderCurrent() {
   if (page !== 'vote') return;
   const c = current(), voted = c && votedFor(c.id), saving = c && client.pending.has(c.id);
+  const ticket = $('.ticket'), actorKey = (client.showSlug || '') + ':' + (c?.id || 'waiting');
+  if (ticket.dataset.actor !== actorKey) {
+    ticket.dataset.actor = actorKey; feedback($('.performer-body'));
+  }
+  ticket.classList.toggle('has-poster', Boolean(c?.posterUrl));
   $('#round-number').textContent = c ? 'NO. ' + String(c.order+1).padStart(2,'0') : 'NO. —';
   $('#performer-name').textContent = c?.name || '好戏，即将开场';
   $('#performer-group').textContent = c ? (c.group ? c.group + ' · ' : '') + showStatus(c) : '主持人选定选手后，就可以在这里投票';
@@ -46,7 +52,11 @@ function renderCurrent() {
   const note = $('#vote-note'); note.classList.toggle('success', Boolean(voted));
   note.textContent = !client.state ? '正在找回你的投票状态…' : !c ? '现场准备好后，你的这一票随时就位。' : saving ? '请稍候，以服务器确认结果为准' : c.voting === 'locked' ? (voted ? '这一票已保存，谢谢你的支持。' : '投票已结束，继续为下一位选手加油。') : c.voting === 'pending' ? '开票后，点击按钮即可支持这位选手。' : voted ? '你的选择已保存，锁票前可随时取消。' : '每位选手限一票，锁票前可随时修改。';
   const result = $('#released-votes'); result.hidden = !c || !c.published;
-  if (c?.published) { result.replaceChildren(node('span','','现场公布'),node('strong','',c.votes ?? '—'),node('span','',c.role === 'mentor' ? '颗蛋' : '票')); }
+  const resultKey = c?.published ? c.id + ':' + c.votes : '';
+  if (result.dataset.result !== resultKey) {
+    result.dataset.result = resultKey;
+    if (c?.published) { result.replaceChildren(node('span','','现场公布'),node('strong','',c.votes ?? '—'),node('span','',c.role === 'mentor' ? '颗蛋' : '票')); feedback(result, 'number'); }
+  }
   adjustmentList(c, $('#current-adjustments'));
 }
 
@@ -58,7 +68,14 @@ async function voteFor(c) {
     return;
   }
   const desired = !votedFor(c.id);
-  try { if (await client.vote(c, desired)) toast(desired ? '这一票，已送达！' : '已取消投票，锁票前可以再支持 TA。'); }
+  const context = client.contextEpoch, identity = client.identityEpoch;
+  try {
+    if (await client.vote(c, desired) && context === client.contextEpoch && identity === client.identityEpoch) {
+      toast(desired ? '这一票，已送达！' : '已取消投票，锁票前可以再支持 TA。');
+      if (page === 'vote' && current()?.id === c.id) feedback($('#vote-button'), 'confirm');
+      else feedback($$('[data-vote-id]').find(b => b.dataset.voteId === c.id), 'confirm');
+    }
+  }
   catch (error) { toast(errorMessage(error)); }
 }
 $('#vote-button')?.addEventListener('click', () => voteFor(current()));
@@ -73,15 +90,21 @@ function renderPlayers(force = false) {
   if (!force && signature === lastPlayersSignature) return; lastPlayersSignature = signature;
   const focused = document.activeElement?.dataset?.voteId;
   const visible = list.filter(c => (filter !== 'mine' || votedFor(c.id)) && (filter !== 'open' || c.voting === 'open') && (!search || (c.name + ' ' + c.group).toLowerCase().includes(search)));
-  const container = $('#players-list'); container.replaceChildren();
+  const container = $('#players-list');
+  const previous = new Map([...container.children].filter(c => c.dataset.actor).map(c => [c.dataset.actor, c]));
+  const next = [];
   if (!visible.length) {
     const empty = node('div','empty-card');
     if (!list.length) { const img = node('img'); img.src='/assets/mascot-sign.jpg'; img.alt='旦口吉祥物'; empty.append(img,node('strong','','选手们正在候场'),node('p','','名单公布后，会自动出现在这里。')); }
     else empty.append(node('strong','',filter === 'mine' ? '你的掌声，还在路上' : '这里暂时没有选手'),node('p','',filter === 'mine' ? '投出第一票后，就可以在这里找到 TA。' : '试试其他筛选，或者等主持人开票。'));
-    container.append(empty); return;
+    container.replaceChildren(empty); feedback(empty); return;
   }
   for (const c of visible) {
-    const mine = votedFor(c.id), card = node('article','player-card' + (c.id === client.state.currentId ? ' current' : ''));
+    const mine = votedFor(c.id), card = previous.get(c.id) || node('article');
+    const isNew = !previous.has(c.id), oldCount = card.dataset.votes;
+    card.dataset.actor = c.id; card.dataset.votes = c.published ? String(c.votes) : '';
+    card.className = 'player-card' + (c.id === client.state.currentId ? ' current' : '') + (c.posterUrl ? ' has-poster' : '');
+    card.replaceChildren();
     const top = node('div','player-top'), text = node('div','player-text');
     top.append(node('span','player-order',String(c.order+1).padStart(2,'0')));
     if (c.posterUrl) { const image = node('img','player-poster'); image.src = c.posterUrl; image.alt = c.name + '的海报'; image.loading = 'lazy'; top.append(image); }
@@ -97,8 +120,11 @@ function renderPlayers(force = false) {
     action.disabled = !voteReady(c); action.dataset.voteId = c.id;
     action.setAttribute('aria-label',c.name + '，' + action.textContent); actions.append(action);
     const adjusts = node('ul','adjustment-list'); adjustmentList(c,adjusts);
-    card.append(top,actions,adjusts); container.append(card);
+    card.append(top,actions,adjusts); next.push(card);
+    if (isNew) feedback(card, 'enter', {delay: Math.min(next.length - 1, 5) * 45});
+    else if (oldCount !== card.dataset.votes && c.published) feedback($('.player-result', card), 'number');
   }
+  container.replaceChildren(...next);
   if (focused) $$('[data-vote-id]').find(b => b.dataset.voteId===focused)?.focus({preventScroll:true});
 }
 
@@ -125,6 +151,7 @@ function renderChat() {
       const li = node('li',message.highlight ? 'highlight' : '');
       const time = node('time','',timeText(message.createdAt)); time.dateTime = new Date(message.createdAt).toISOString();
       li.append(node('span','message-by',message.username || (message.highlight?'主持人':'现场观众')),node('span','message-text',message.text),time); list.append(li);
+      if (!initial && fresh.some(m => m.id === message.id)) feedback(li);
     }
     const announcement = messages.filter(m=>m.highlight).slice(-1)[0];
     $('#admin-announcement').hidden = !announcement;
@@ -157,7 +184,6 @@ function editNickname() {
 }
 $('#edit-username')?.addEventListener('click', editNickname);
 $('#players-edit-username')?.addEventListener('click', editNickname);
-$$('[data-nickname-example]').forEach(element => element.addEventListener('click', () => { $('#username-input').value = element.dataset.nicknameExample; $('#username-input').focus(); }));
 $('#username-form')?.addEventListener('submit', async event => {
   event.preventDefault();
   const submit = $('#save-username'), errorBox = $('#username-error');
@@ -165,7 +191,7 @@ $('#username-form')?.addEventListener('submit', async event => {
   const username = $('#username-input').value.trim().replace(/\s+/gu, ' ');
   errorBox.hidden = true;
   if (Array.from(username).length > 20) { errorBox.textContent = '昵称最多 20 个字符。'; errorBox.hidden = false; return; }
-  if (!/^.+的.+$/u.test(username) || /[\u0000-\u001f\u007f<>]/u.test(username)) { errorBox.textContent = '请用“xxx的xxx”格式，例如“爱笑的小鱼”，前后都需要文字。'; errorBox.hidden = false; return; }
+  if (!/^.+的.+$/u.test(username) || /[\u0000-\u001f\u007f<>]/u.test(username)) { errorBox.textContent = '昵称需包含“的”，前后都需要文字。'; errorBox.hidden = false; return; }
   submit.disabled = true; submit.textContent = '正在保存…';
   try {
     if (!await client.updateProfile(username)) throw new Error('观众身份已变化，请重新设置昵称。');

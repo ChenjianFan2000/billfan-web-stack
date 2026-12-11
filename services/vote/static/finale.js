@@ -1,6 +1,6 @@
 /* One shared musical score. Phones render locally: no microphone, audio download,
  * frame broadcasts, or accumulated animation clocks. */
-import {OceanRenderer} from './ocean-renderer.js?v=6';
+import {OceanRenderer} from './ocean-renderer.js?v=7';
 
 let cuePromise;
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,Number(value)||0));
@@ -11,7 +11,7 @@ const fallbackCues={version:2,duration:183.856,bpm:141,cues:[],beats:[],hits:[],
 export function loadFinaleCues(){
   if(!cuePromise){
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),9000);
-    cuePromise=fetch('/assets/finale-cues.json?v=6',{cache:'force-cache',signal:controller.signal})
+    cuePromise=fetch('/assets/finale-cues.json?v=7',{cache:'force-cache',signal:controller.signal})
       .then(response=>{if(!response.ok)throw new Error('节奏文件未就绪');return response.json();})
       .then(data=>{
         if(![1,2].includes(data.version)||!Array.isArray(data.cues)||!data.cues.length||

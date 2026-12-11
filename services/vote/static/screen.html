@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#8a1711"><meta name="referrer" content="no-referrer">
   <title>现场大屏 · 旦口喜剧</title><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/screen.css?v=4"><script type="module" src="/screen.js?v=6"></script>
+  <link rel="stylesheet" href="/screen.css?v=7"><script type="module" src="/screen.js?v=7"></script>
 </head>
 <body>
   <header class="screen-tools" id="screen-tools">
@@ -17,7 +17,7 @@
       <button id="enter-fullscreen" class="tool-button primary" type="button">③ 进入全屏 ↗</button>
     </div>
     <div class="media-status-row"><span id="local-mv-status">尚未选择 MV；投票、砸蛋和抽奖画面可直接使用。</span><button id="takeover-clock" class="tool-button" type="button" hidden>接管本机同步时钟</button><label class="screen-clock"><input id="screen-clock" type="checkbox">以本机 MV 同步手机节奏</label></div>
-    <p id="clock-help" class="clock-help">本机同步需先在此浏览器登录管理端。自动模式读取附件的节奏曲线，MV 有片头时请在后台设置同步偏移。</p>
+    <p id="clock-help" class="clock-help">在此浏览器登录管理端后，选择 MV 会自动同步手机。音乐从视频第 0 秒开始，无需预留片头；后台点击播放，全场跟随。</p>
   </header>
   <main class="projection" id="projection" aria-label="现场大屏">
     <div class="projector-frame" id="projector-frame" data-scene="standby">
@@ -35,9 +35,9 @@
         <div class="screen-bottom-line"><span>旦口喜剧 · 正在舞台上</span><span>LAUGH OUT LOUD.</span></div>
       </section>
       <section id="scene-result" class="scene result-scene" hidden aria-labelledby="result-name">
-        <div class="result-radiance" aria-hidden="true"></div><div id="egg-environment" class="egg-environment" aria-hidden="true"></div>
+        <div class="result-radiance" aria-hidden="true"></div>
         <div class="result-copy"><p class="screen-kicker">ALL YOUR LOVE, IN EGGS.</p><span class="result-role">导师专属 · 鸡蛋时刻</span><h1 id="result-name"></h1><div class="egg-score"><strong id="egg-count">0</strong><span>颗鸡蛋</span></div><p id="egg-level-title">喜欢你，就把快乐砸向你！</p><p id="result-waiting" hidden>票数尚未公布，等待后台揭晓。</p></div>
-        <div class="comic-performer" id="comic-performer" aria-hidden="true"><div class="performer-shadow"></div><div class="comic-leg left"></div><div class="comic-leg right"></div><div class="comic-shoe left"></div><div class="comic-shoe right"></div><div class="comic-arm left"></div><div class="comic-arm right"></div><div class="comic-body"><span>旦</span><i class="body-splat splat-one"></i><i class="body-splat splat-two"></i><i class="body-splat splat-three"></i></div><div class="comic-face"><img id="result-face" src="/assets/mascot-jump.jpg" alt=""></div><div class="comic-mic"></div><span class="comic-spark">✦</span></div>
+        <div class="comic-performer" id="comic-performer" aria-hidden="true"><div class="performer-shadow"></div><div class="comic-leg left"></div><div class="comic-leg right"></div><div class="comic-shoe left"></div><div class="comic-shoe right"></div><div class="comic-arm left"></div><div class="comic-arm right"></div><div class="comic-body"><span>旦</span><div id="egg-environment" class="egg-environment" aria-hidden="true"></div></div><div class="comic-face"><img id="result-face" src="/assets/mascot-jump.jpg" alt=""></div><div class="comic-mic"></div><span class="comic-spark">✦</span></div>
         <div class="screen-bottom-line"><span>谢谢你，让今晚如此好笑。</span><span>EGG-CELLENT SHOW!</span></div>
       </section>
       <section id="scene-raffle" class="scene raffle-scene" hidden aria-labelledby="raffle-title">
@@ -45,7 +45,7 @@
         <div class="raffle-timer"><strong id="raffle-seconds">—</strong><span id="raffle-timer-label">秒后揭晓</span></div>
         <div id="swim-course" class="swim-course" aria-label="部分玩家的游动进度"></div>
         <div class="raffle-legend"><span id="raffle-players">等待观众加入</span><span>展示部分玩家 · 向前游，幸运更近一点</span></div>
-        <div id="winner-overlay" class="winner-overlay" hidden><div class="winner-heading"><p class="screen-kicker">THE LUCK IS YOURS.</p><h2 id="winner-title">幸运，接住了！</h2><p id="winner-prize-name"></p></div><div id="winner-grid" class="winner-grid"></div><div class="winner-footer">让我们把掌声，送给这些幸运的小旦口。</div><div id="winner-confetti" class="winner-confetti" aria-hidden="true"></div></div>
+        <div id="winner-overlay" class="winner-overlay" hidden><div class="winner-heading"><p class="screen-kicker">THE LUCK IS YOURS.</p><h2 id="winner-title">幸运，接住了！</h2><p id="winner-prize-name"></p></div><div id="winner-grid" class="winner-grid"></div><div class="winner-footer">结束后到台侧领取</div><div id="winner-confetti" class="winner-confetti" aria-hidden="true"></div></div>
       </section>
       <section id="scene-finale" class="scene finale-scene" hidden aria-labelledby="finale-title">
         <canvas id="screen-stars" class="screen-stars" aria-hidden="true"></canvas><video id="local-video" class="local-video" playsinline preload="metadata" hidden></video>

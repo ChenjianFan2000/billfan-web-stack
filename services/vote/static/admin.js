@@ -1,6 +1,7 @@
-import {VoteClient} from './api.js?v=4';
-import {$,$$,node,button,toast,timeText,dateText,voteStatus,showStatus,errorMessage,setupModals,openModal,closeModal,renderConnection} from './ui.js?v=5';
-import {initAdminLive} from './admin-live.js?v=6';
+import {VoteClient} from './api.js?v=7';
+import {$,$$,node,button,toast,timeText,dateText,voteStatus,showStatus,errorMessage,setupModals,openModal,closeModal,renderConnection} from './ui.js?v=7';
+import {initAdminLive} from './admin-live.js?v=7';
+import {applyPortrait} from './portrait.js?v=7';
 
 const client=new VoteClient(true);
 let busy=false, selected=new Set(), activeTab='lineup', confirmedAction=null;
@@ -23,6 +24,8 @@ function updateBusy(){
   $('#open-voting').textContent=c?.voting==='locked'?'重新开票':'开启投票';
   $('#lock-voting').disabled=busy||showBusy||!client.live||!c||c.voting!=='open';
   $('#lock-voting').textContent=c?.voting==='locked'?'本轮已锁票':'立即锁票';
+  $('#publish-current').disabled=busy||showBusy||!client.live||!c;
+  $('#publish-current').textContent=c?.published?'隐藏当前票数':c?.role==='mentor'?'公布当前鸡蛋数':'公布当前票数';
   $('#switch-submit').disabled=busy||showBusy||!client.live||!contestants().length;
   $$('.admin-panel button:not([data-local]),.modal form button[type="submit"]').forEach(b=>b.disabled=busy||showBusy||!client.live);
   $('#add-contestant').disabled=busy||posterBusy;$('#import-contestants').disabled=busy||posterBusy;
@@ -48,7 +51,8 @@ async function act(action,values={},success='操作已同步到现场'){
 }
 function confirm(title,text,handler){
   $('#confirm-title').textContent=title;$('#confirm-text').textContent=text;
-  confirmedAction=handler;openModal($('#confirm-dialog'));
+  const epoch=client.contextEpoch,slug=client.showSlug;
+  confirmedAction=async()=>{if(epoch!==client.contextEpoch||slug!==client.showSlug){toast('管理场次已改变，请核对后重新操作。');return;}await handler();};openModal($('#confirm-dialog'));
 }
 $('#confirm-cancel').addEventListener('click',()=>{confirmedAction=null;closeModal();});
 $('#confirm-submit').addEventListener('click',async()=>{
@@ -269,6 +273,7 @@ $$('[data-tab]').forEach(tab=>tab.addEventListener('click',()=>{
 }));
 $('#open-voting').addEventListener('click',()=>{const c=current();if(!c)return;if(c.voting==='locked')confirm('重新开放本轮投票？',c.role==='mentor'?'未投的观众将可以继续砸蛋，已投鸡蛋不可撤回。':'观众将可以修改这位选手的投票，已保存的票不会清空。',()=>act('open',{contestantId:c.id},'本轮已重新开票'));else act('open',{contestantId:c.id},'本轮已开票');});
 $('#lock-voting').addEventListener('click',()=>{const c=current();if(c)act('lock',{contestantId:c.id},'本轮已锁票，服务器已停止接受更改');});
+$('#publish-current').addEventListener('click',()=>{const c=current();if(c)act('publish',{contestantIds:[c.id],visible:!c.published},c.published?'当前票数已隐藏':'当前票数已向全场公布');});
 $('#switch-form').addEventListener('submit',event=>{event.preventDefault();const id=$('#switch-contestant').value;if(id)act('select',{contestantId:id,lockPrevious:$('#lock-previous').checked},'当前选手已切换；请按需要开启投票');});
 $('#select-all').addEventListener('change',event=>{selected=event.target.checked?new Set(contestants().map(c=>c.id)):new Set();renderContestants(true);});
 async function publish(visible){
@@ -281,12 +286,41 @@ $('#lock-all').addEventListener('click',()=>confirm('锁定全部正在进行的
 function renderPosterPreview(){
   const source=posterObjectUrl||posterUrl;
   $('#contestant-poster-preview-wrap').hidden=!source;
-  $('#contestant-poster-preview').src=source||'';$('#contestant-face-preview').src=source||'';
+  const poster=$('#contestant-poster-preview');
+  if(poster.getAttribute('src')!==source)poster.src=source||'';
+  const face={x:Number($('#contestant-face-x').value),y:Number($('#contestant-face-y').value),scale:Number($('#contestant-face-scale').value)};
   const wrap=$('#contestant-poster-preview-wrap');
-  wrap.style.setProperty('--face-x',$('#contestant-face-x').value+'%');
-  wrap.style.setProperty('--face-y',$('#contestant-face-y').value+'%');
-  wrap.style.setProperty('--face-scale',$('#contestant-face-scale').value);
+  wrap.style.setProperty('--face-x',face.x+'%');wrap.style.setProperty('--face-y',face.y+'%');
+  wrap.style.setProperty('--face-scale',face.scale);
+  applyPortrait($('#contestant-face-preview'),{posterUrl:source,posterFace:face,name:$('#contestant-name').value||'导师'});
+  ['x','y','scale'].forEach(key=>$('#contestant-face-'+key+'-value').textContent=face[key]+(key==='scale'?'×':'%'));
+  updateFaceGuide();
 }
+function updateFaceGuide(){
+  const image=$('#contestant-poster-preview'),guide=$('.poster-face-guide'),box=image.getBoundingClientRect();
+  if(!image.naturalWidth||!image.naturalHeight||!box.width||!box.height)return;
+  const ratio=Math.min(box.width/image.naturalWidth,box.height/image.naturalHeight);
+  const width=image.naturalWidth*ratio,height=image.naturalHeight*ratio;
+  const scale=Number($('#contestant-face-scale').value),diameter=Math.min(width,height)/scale;
+  const x=Number($('#contestant-face-x').value)/100,y=Number($('#contestant-face-y').value)/100;
+  const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
+  guide.style.width=diameter+'px';guide.style.height=diameter+'px';
+  guide.style.left=((box.width-width)/2+clamp(x*width,diameter/2,width-diameter/2))+'px';
+  guide.style.top=((box.height-height)/2+clamp(y*height,diameter/2,height-diameter/2))+'px';
+}
+$('#contestant-poster-preview').addEventListener('load',updateFaceGuide);
+window.addEventListener('resize',updateFaceGuide);
+$('#contestant-poster-preview').addEventListener('click',event=>{
+  if(posterBusy)return;
+  const image=event.currentTarget,box=image.getBoundingClientRect();
+  if(!image.naturalWidth||!image.naturalHeight||!box.width||!box.height)return;
+  const ratio=Math.min(box.width/image.naturalWidth,box.height/image.naturalHeight);
+  const width=image.naturalWidth*ratio,height=image.naturalHeight*ratio;
+  const x=(event.clientX-box.left-(box.width-width)/2)/width*100;
+  const y=(event.clientY-box.top-(box.height-height)/2)/height*100;
+  if(x<0||x>100||y<0||y>100)return;
+  $('#contestant-face-x').value=Math.round(x);$('#contestant-face-y').value=Math.round(y);renderPosterPreview();
+});
 function clearPosterObjectUrl(){if(posterObjectUrl){URL.revokeObjectURL(posterObjectUrl);posterObjectUrl='';}}
 function editContestant(c=null){
   ++posterGeneration;clearPosterObjectUrl();posterFile=null;posterUrl=c?.posterUrl||'';
@@ -303,8 +337,9 @@ $('#remove-contestant-poster').addEventListener('click',()=>{++posterGeneration;
 $('#contestant-poster').addEventListener('change',()=>{
   const file=$('#contestant-poster').files?.[0];if(!file)return;
   if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>25*1024*1024){toast('请选择不超过 25 MB 的 JPG、PNG 或 WebP 图片。');$('#contestant-poster').value='';return;}
-  ++posterGeneration;clearPosterObjectUrl();posterFile=file;posterObjectUrl=URL.createObjectURL(file);renderPosterPreview();
-  $('#contestant-upload-status').textContent='已选择海报，保存演员时会压缩并上传。';
+  ++posterGeneration;clearPosterObjectUrl();posterFile=file;posterObjectUrl=URL.createObjectURL(file);
+  $('#contestant-face-x').value='50';$('#contestant-face-y').value='30';$('#contestant-face-scale').value='3';renderPosterPreview();
+  $('#contestant-upload-status').textContent='已换上新海报。请点击海报中的人脸定位，核对右侧头像后保存；手机与大屏会使用同一头像。';
 });
 async function compressPoster(file){
   const url=URL.createObjectURL(file);

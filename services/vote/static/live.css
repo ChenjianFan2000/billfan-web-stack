@@ -33,7 +33,52 @@
 .finale-takeover #toast{z-index:100}
 @media(max-height:600px){.phone-finale-caption{bottom:28%;padding-top:25px}.phone-finale-caption h1{font-size:26px;margin:6px 0}.phone-finale-caption .eyebrow{margin-bottom:5px}.finale-star-mark{font-size:23px}.finale-song-title{margin-bottom:6px}.finale-play-status{margin-bottom:10px}.finale-tools{bottom:max(14px,env(safe-area-inset-bottom))}.finale-brightness-hint{display:none}.join-finale{padding:10px 18px}}
 @media(prefers-reduced-motion:reduce){.phone-finale-caption,.finale-tools{transition:none!important}}
-.nickname-examples{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.nickname-examples button{font-size:11px;color:#94503a;background:#fff0d6;border:1px solid #e8cba6;border-radius:20px;padding:7px 10px;cursor:pointer}.nickname-reason{color:#a32216;font-size:13px;line-height:1.8;background:#ffecd5;border-radius:9px;padding:10px 12px}.nickname-required{font-size:11px;color:#905a3e}.nickname-access{margin-left:auto;font-size:11px}.poster-thumb{background:#f4dbae}
+.nickname-reason{color:#a32216;font-size:13px;line-height:1.8;background:#ffecd5;border-radius:9px;padding:10px 12px}.nickname-required{font-size:11px;color:#905a3e}.nickname-access{margin-left:auto;font-size:11px}.poster-thumb{background:#f4dbae}
 @keyframes egg-launch{0%{transform:translate(var(--tilt-x,0),var(--tilt-y,0)) scale(1)}45%{transform:translate(0,-90px) scale(.5) rotate(65deg)}100%{transform:translate(0,-10px) scale(.13) rotate(160deg);opacity:0}}@keyframes egg-splash{0%{opacity:0;transform:scale(.25)}60%{opacity:1;transform:scale(1.13) rotate(-3deg)}100%{opacity:1;transform:scale(1)}}@keyframes orbit-turn{to{transform:rotate(360deg)}}@keyframes sea-drift{to{transform:translateX(12%) rotate(5deg)}}@keyframes swim-kick{50%{transform:translate(6px,-8px) rotate(23deg)}}
 @media(max-width:370px){.mentor-interaction{padding:8px 15px 20px}.egg-scene{height:240px}.swim-sea{height:275px}.my-swimmer{top:190px}.interaction-heading{padding-top:2px}.raffle-heading h1{font-size:29px}}
 @media(prefers-reduced-motion:reduce){.live-orbit,.swim-horizon,.swim-kick img{animation:none}.egg-float,.my-swimmer,.peer-swimmer{transition:none}.throwing .egg-float{animation:none;opacity:.2}.hit .egg-impact{animation:none;opacity:1;transform:none}.phone-finale-caption{transition:none}}
+
+/* Full portrait posters and event feedback, shared by both audience pages. */
+.ticket.has-poster .performer-body{align-items:center;gap:20px}
+.ticket.has-poster .mascot.live-poster{max-width:none;width:clamp(110px,29vw,190px);height:auto;max-height:300px;aspect-ratio:2/3;object-fit:contain;object-position:center;background:#fff8e9;mix-blend-mode:normal;transform:none;padding:4px;border-radius:10px}
+.player-card.has-poster .player-top{align-items:center;flex-wrap:wrap;gap:12px}
+.player-card.has-poster .player-poster{width:88px;height:132px;object-fit:contain;background:#fff7e4;padding:3px;border:1px solid #e8c89b}
+.player-card.has-poster .player-text{min-width:110px;flex:1}
+.player-card.has-poster .player-order{align-self:flex-start}
+.player-card.has-poster .player-result{margin-left:auto}
+.public-main .button,.public-main .small-vote,.public-main .vote-button,.public-main .filter-tabs button{transition:background .2s,color .2s,box-shadow .2s,transform .16s}
+.public-main .button:active:not(:disabled),.public-main .small-vote:active:not(:disabled),.public-main .vote-button:active:not(:disabled){transform:scale(.975)}
+.player-card{transition:border-color .3s,box-shadow .3s,background .3s}
+.player-card.current{box-shadow:0 6px 25px #9a261212}
+.swim-sea:after{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 34px,#fff4d82a 35px 36px);mask-image:linear-gradient(90deg,transparent,#000,transparent)}
+.peer-swimmer{transition:left 1s ease-out,top .5s ease}
+.swim-kick .swim-ripple{animation:ripple-out .5s ease-out}
+.winner-gift{display:inline-block;font-size:52px;color:#ffdd7d;line-height:1;margin:4px 0 14px;text-shadow:0 0 20px #ffc14a66}
+.raffle-collection{font-size:15px;line-height:1.6;font-weight:700;color:#ffe4a0}
+.raffle-results{position:relative;overflow:hidden}
+.raffle-results:before,.raffle-results:after{content:'✦ · ✧';position:absolute;pointer-events:none;top:15px;color:#ffdb8d8c;font-size:22px;letter-spacing:8px;transform:rotate(-18deg)}
+.raffle-results:before{left:10px}.raffle-results:after{right:10px;transform:rotate(18deg)}
+/* A short settling beat gives the person holding the phone time to watch. */
+.sending .egg-float,.replay-waiting .egg-float{opacity:.5;transform:translateY(12px) scale(.8);transition:transform .35s,opacity .35s}
+.egg-replay-caption{position:absolute;top:8px;left:8px;right:8px;font-size:16px;font-weight:900;color:#a82011;text-shadow:1px 2px #fff3bd;z-index:5}
+.egg-target{top:43px;transform-origin:50% 100%}
+.egg-target-body{isolation:isolate}
+.egg-target-head img{max-width:none;transform:none}
+.egg-target .egg-impact{inset:0;overflow:hidden;border-radius:inherit;transform:none;opacity:0;z-index:3;isolation:isolate}
+.egg-target .egg-yolk{width:31px;height:29px;left:18px;top:22px;border-width:5px;border-radius:46% 58% 45% 51%;box-shadow:1px 2px 3px #a844241a}
+.egg-target .egg-impact i{left:11px;top:15px;width:7px;height:12px;transform:rotate(-22deg)}
+.egg-target .egg-impact i:nth-of-type(2){left:46px;top:18px;width:8px;height:8px;transform:rotate(25deg)}
+.egg-target .egg-impact i:nth-of-type(3){left:13px;top:44px;width:7px;height:10px;transform:rotate(8deg)}
+.egg-target .egg-impact i:nth-of-type(4){left:43px;top:50px;width:6px;height:11px;transform:rotate(-12deg)}
+.replaying .egg-target,.hit .egg-target{opacity:1;transform:scale(1)}
+.replaying .egg-target{animation:mentor-dodge-miss 2.06s ease-in-out both;transition:none}
+.replaying .egg-float{animation:egg-replay-flight 1.06s cubic-bezier(.25,.55,.3,1) forwards;transition:none;opacity:1}
+.hit .egg-target .egg-impact{animation:body-splat .38s cubic-bezier(.2,.8,.2,1) both}
+.replaying .egg-gesture,.replay-waiting .egg-gesture,.hit .egg-gesture{visibility:hidden}
+.replay-egg{display:block;margin:10px auto 16px;font-size:12px}
+@keyframes egg-replay-flight{0%{transform:translate(0,82px) scale(.75);opacity:1}28%{transform:translate(-42px,22px) scale(.65) rotate(-36deg)}65%{transform:translate(10px,-48px) scale(.35) rotate(110deg);opacity:1}100%{transform:translate(1px,15.5px) scale(.12) rotate(220deg);opacity:0}}
+@keyframes mentor-dodge-miss{0%,12%{transform:translateX(0) rotate(0)}30%{transform:translateX(29px) rotate(13deg)}46%,51.5%{transform:translateX(0) rotate(0)}61%{transform:translateX(-8px) rotate(-12deg)}72%{transform:translateX(5px) rotate(5deg)}86%,100%{transform:translateX(0) rotate(0)}}
+@keyframes body-splat{0%{opacity:0;filter:brightness(1.3)}60%{opacity:1;filter:brightness(1.1)}100%{opacity:1;filter:none}}
+@keyframes ripple-out{from{transform:scale(.8);opacity:1}to{transform:scale(1.5);opacity:0}}
+@media(max-width:370px){.ticket.has-poster .performer-body{gap:12px}.ticket.has-poster .mascot.live-poster{max-width:none;width:105px;max-height:190px}.player-card.has-poster .player-poster{width:70px;height:105px}.player-card.has-poster .player-top{gap:8px}.player-card.has-poster .player-order{font-size:16px}}
+@media(prefers-reduced-motion:reduce){.public-main *,.public-main *:before,.public-main *:after{animation:none!important;transition:none!important}.replaying .egg-float{opacity:0}.replaying .egg-target{opacity:1;transform:none}.hit .egg-target .egg-impact{opacity:1;filter:none}}
