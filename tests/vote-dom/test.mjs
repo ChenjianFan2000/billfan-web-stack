@@ -184,10 +184,12 @@ async function fixture(page,{url,server=new MockApi()}={}){
   w.addEventListener('unhandledrejection',event=>localErrors.push(event.reason?.stack||String(event.reason)));
   const context=dom.getInternalVMContext(), modules=new Map();
   async function load(file){
-    if(modules.has(file))return modules.get(file);
-    const module=new vm.SourceTextModule(await fs.readFile(file,'utf8'),{context,identifier:file});modules.set(file,module);
-    await module.link((specifier,reference)=>load(path.resolve(path.dirname(reference.identifier),specifier.split('?')[0])));
-    return module;
+    if(!modules.has(file))modules.set(file,(async()=>{
+      const module=new vm.SourceTextModule(await fs.readFile(file,'utf8'),{context,identifier:file});
+      await module.link((specifier,reference)=>load(path.resolve(path.dirname(reference.identifier),specifier.split('?')[0])));
+      return module;
+    })());
+    return modules.get(file);
   }
   await (await load(path.join(ROOT,page==='admin'?'admin.js':'app.js'))).evaluate();
   const $=selector=>w.document.querySelector(selector), $$=selector=>[...w.document.querySelectorAll(selector)];
@@ -233,11 +235,14 @@ test('nickname: require xxx的xxx, reject markup/empty, edit and display safely'
   const f=await fixture('index',{server:new MockApi({username:'原昵称'})});
   try{
     await until(()=>!f.$('#edit-username').disabled,'nickname editor ready');
+    assert.equal(f.$('[data-nickname-example]'),null);assert.equal(f.$('.nickname-examples'),null);
+    assert.equal(f.$('#username-input').getAttribute('placeholder'),'输入你的昵称');
     f.click('#edit-username');assert.equal(f.$('#username-input').value,'原昵称');
     const calls=f.server.calls.filter(c=>c.path==='/api/profile').length;
     for(const value of ['<svg onload=x>','', '没有连接字', '的后半段', '前半段的', '字'.repeat(21)]){
       f.input('#username-input',value);f.submit('#username-form');
       assert.equal(f.$('#username-error').hidden,false);
+      assert.doesNotMatch(f.$('#username-error').textContent,/例如/);
       assert.equal(f.server.calls.filter(c=>c.path==='/api/profile').length,calls);
     }
     f.input('#username-input','爱笑的小鱼');f.submit('#username-form');

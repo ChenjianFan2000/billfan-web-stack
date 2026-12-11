@@ -521,7 +521,7 @@ class VoteStore:
         from .live import valid_nickname
         username = self.clean_text(username, MAX_USERNAME_LENGTH, "昵称")
         if not valid_nickname(username):
-            raise DomainError(422, "invalid_nickname", "请按“xxx的xxx”设置昵称，例如“爱笑的小鱼”。")
+            raise DomainError(422, "invalid_nickname", "请按“xxx的xxx”设置昵称。")
         with self.transaction():
             user = self.db.execute("SELECT username,nickname_status FROM users WHERE id=?", (user_id,)).fetchone()
             if user is None:
@@ -658,7 +658,7 @@ class VoteStore:
             raise DomainError(422, "invalid_input", "人脸裁切位置格式不正确。")
         number(face["x"], 0, 100, "人脸横坐标")
         number(face["y"], 0, 100, "人脸纵坐标")
-        number(face["scale"], 1, 3, "人脸缩放")
+        number(face["scale"], 1, 8, "人脸缩放")
         if existing:
             order = self.require_int(value.get("order", existing["sort_order"]), 0, 100000, "顺序")
             self.db.execute("UPDATE contestants SET name=?,group_name=?,sort_order=?,role=?,poster_url=?,poster_face=? WHERE id=?", (name, group, order, role, poster, compact(face), existing_id))

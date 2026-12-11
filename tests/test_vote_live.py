@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import io
 import json
+import math
+import random
 import sqlite3
 import time
 import uuid
@@ -14,7 +16,7 @@ from PIL import Image
 
 from services.vote.app import create_app
 from services.vote.core import Config, VoteStore, DomainError, SCHEMA
-from services.vote.live import ACTIVE_MS
+from services.vote.live import ACTIVE_MS, LiveState
 
 PASSWORD = "live-test-password"
 
@@ -418,3 +420,207 @@ def test_public_clock_probe_is_small_scoped_and_contains_no_identity_or_roster(c
     assert client.get("/api/clock", headers=public).json()["mode"] == "finale"
     former = client.get("/api/clock?show=default&entry=root", headers=public).json()
     assert former["mode"] == "standby" and former["activeSlug"] == "clock-show"
+
+
+@pytest.mark.parametrize("bias", [-0.01, 100.01, -(10 ** 400), 10 ** 400, True, "50", None, [], {}])
+def test_ranking_bias_rejects_out_of_range_or_non_numeric_values(client, bias):
+    response = action(client, "raffle_prize", prize={"name": "滑条奖", "rankingBias": bias})
+    assert response.status_code == 422
+    assert state(client)["live"]["prizes"] == []
+
+
+def test_ranking_slider_defaults_fractional_values_and_legacy_prize_compatibility(client):
+    legacy = prize(client)
+    assert "rankingBias" not in legacy
+    created = action(client, "raffle_prize", prize={"name": "新奖种"})
+    created.raise_for_status()
+    new_prize = created.json()["state"]["live"]["prizes"][-1]
+    assert new_prize["rankingBias"] == 50
+    updated = action(client, "raffle_prize", prize={"id": legacy["id"], "name": legacy["name"], "rankingBias": 33.25})
+    updated.raise_for_status()
+    assert updated.json()["state"]["live"]["prizes"][0]["rankingBias"] == 33.25
+    race = action(client, "raffle_start", prizeId=legacy["id"]).json()["state"]["live"]["raffle"]
+    assert race["prize"]["rankingBias"] == 33.25
+    assert action(client, "raffle_prize", prize={"id": legacy["id"], "name": legacy["name"], "rankingBias": 100}).status_code == 409
+
+
+def test_strict_ranking_uses_confirmed_progress_and_preserves_private_designated_places(client):
+    users = [register(client, f"游泳的观众{i}") for i in range(4)]
+    created = action(client, "raffle_prize", prize={"name": "排名奖", "winnerCount": 3, "rankingBias": 100}).json()
+    prize_id = created["state"]["live"]["prizes"][0]["id"]
+    race = action(client, "raffle_start", prizeId=prize_id).json()["state"]["live"]["raffle"]
+    for user, progress in zip(users, [0, 3, 5, 99999]):
+        join(client, user, race["id"])
+        client.put("/api/live/raffle/progress", headers=headers(user),
+                   json={"roundId": race["id"], "sequence": 1, "progress": progress}).raise_for_status()
+    designated = users[0]["userId"]
+    action(client, "raffle_select", userIds=[designated]).raise_for_status()
+    public = client.get("/api/snapshot", headers=headers(users[0])).json()["live"]["raffle"]
+    assert "selectedUserIds" not in public and not public["winners"]
+    done = action(client, "raffle_finish").json()["state"]["live"]["raffle"]
+    assert [row["id"] for row in done["winners"]] == [designated, users[3]["userId"], users[2]["userId"]]
+    assert done["winners"][1]["progress"] == 6  # claimed 99999 was capped by the server
+    assert len({row["id"] for row in done["winners"]}) == 3
+    draw = client.app.state.store.db.execute("SELECT detail FROM audit WHERE action='raffle_draw'").fetchone()[0]
+    assert json.loads(draw)["rankingBias"] == 100
+
+
+def test_strict_ranking_ties_are_stable_without_randomness(monkeypatch):
+    rows = [
+        {"user_id": "later", "progress": 12, "joined_at": 20},
+        {"user_id": "b", "progress": 12, "joined_at": 10},
+        {"user_id": "a", "progress": 12, "joined_at": 10},
+        {"user_id": "ahead", "progress": 13, "joined_at": 30},
+    ]
+    def unexpected_randomness(_):
+        pytest.fail("strict ranking must not sample randomness")
+    monkeypatch.setattr("services.vote.live.secrets.randbits", unexpected_randomness)
+    assert [row["user_id"] for row in LiveState.rank_candidates(rows, {"rankingBias": 100})] == ["ahead", "a", "b", "later"]
+    assert LiveState.rank_candidates([], {"rankingBias": 100}) == []
+
+
+def test_slider_distribution_equal_chances_and_monotonic_rank_preference(monkeypatch):
+    rows = [{"user_id": str(i), "progress": 30 - i * 10, "joined_at": i} for i in range(4)]
+    results = []
+    for bias in [0, 25, 50, 80]:
+        rng = random.Random(73129)
+        monkeypatch.setattr("services.vote.live.secrets.randbits", rng.getrandbits)
+        counts = [0, 0, 0, 0]
+        for _ in range(4000):
+            ranked = LiveState.rank_candidates(rows, {"rankingBias": bias})
+            assert len({row["user_id"] for row in ranked}) == 4
+            counts[int(ranked[0]["user_id"])] += 1
+        results.append(counts)
+    assert all(900 < count < 1100 for count in results[0])
+    assert all(results[i][0] < results[i + 1][0] for i in range(3))
+    assert results[-1][0] > 3900
+    # Equal confirmed progress must not gain odds from early joining until the
+    # strict endpoint explicitly applies its deterministic tiebreaker.
+    tied = [{**row, "progress": 10} for row in rows]
+    counts = [0, 0, 0, 0]
+    rng = random.Random(73129)
+    monkeypatch.setattr("services.vote.live.secrets.randbits", rng.getrandbits)
+    for _ in range(4000):
+        counts[int(LiveState.rank_candidates(tied, {"rankingBias": 99})[0]["user_id"])] += 1
+    assert all(900 < count < 1100 for count in counts)
+
+
+def test_nearest_float_below_strict_endpoint_does_not_overflow(monkeypatch):
+    monkeypatch.setattr("services.vote.live.secrets.randbits", lambda _: 2 ** 53 - 1)
+    rows = [{"user_id": str(i), "progress": i, "joined_at": 0} for i in range(50)]
+    ranked = LiveState.rank_candidates(rows, {"rankingBias": math.nextafter(100, 0)})
+    assert [row["progress"] for row in ranked] == list(range(49, -1, -1))
+
+
+def test_prepared_screen_freezes_phones_until_actual_play_and_after_seek(client, monkeypatch):
+    action(client, "live_mode", mode="finale").raise_for_status()
+    source_id = "prepared-mv-screen"
+    client.post("/api/admin/finale/clock-claim", json={"sourceId": source_id}).raise_for_status()
+    waiting = action(client, "finale_transport", command="play").json()["state"]["live"]["finale"]
+    assert waiting["requestedPlaying"] and not waiting["playing"]
+    assert waiting["clockSource"] == "screen" and waiting["position"] == 0 and waiting["offsetMs"] == 0
+    import services.vote.live as module
+    monkeypatch.setattr(module, "now_ms", lambda: waiting["startedAt"] + 2500)
+    current = state(client)["live"]["finale"]
+    assert not current["playing"] and current["position"] == 0
+    payload = {"sourceId": source_id, "revision": waiting["revision"], "position": 0, "playing": True}
+    playing = client.post("/api/admin/finale/clock", json=payload)
+    playing.raise_for_status()
+    assert playing.json()["finale"]["playing"]
+    seeking = action(client, "finale_transport", command="seek", position=42).json()["state"]["live"]["finale"]
+    assert seeking["requestedPlaying"] and not seeking["playing"] and seeking["position"] == 42
+    assert client.post("/api/admin/finale/clock", json=payload).status_code == 409
+    released = client.post("/api/admin/finale/clock-claim", json={"sourceId": source_id, "release": True})
+    released.raise_for_status()
+    assert released.json()["finale"]["playing"] and released.json()["finale"]["clockSource"] == "server"
+
+
+def test_media_state_changes_bypass_recent_periodic_report_but_still_rate_limit(client):
+    action(client, "live_mode", mode="finale").raise_for_status()
+    source_id = "fast-media-events"
+    client.post("/api/admin/finale/clock-claim", json={"sourceId": source_id}).raise_for_status()
+    finale = action(client, "finale_transport", command="play").json()["state"]["live"]["finale"]
+    payload = {"sourceId": source_id, "revision": finale["revision"], "position": 0, "playing": False}
+    client.post("/api/admin/finale/clock", json=payload).raise_for_status()
+    assert client.post("/api/admin/finale/clock", json=payload).status_code == 429
+    client.post("/api/admin/finale/clock", json={**payload, "playing": True}).raise_for_status()
+    assert client.post("/api/admin/finale/clock", json=payload).status_code == 429
+    client.app.state.store.limits.last[("screen-clock-transport", source_id)] -= 0.15
+    buffered = client.post("/api/admin/finale/clock", json=payload)
+    buffered.raise_for_status()
+    assert not buffered.json()["finale"]["playing"] and buffered.json()["finale"]["requestedPlaying"]
+
+
+@pytest.mark.parametrize("scale,expected_status", [(1, 200), (8, 200), (0.99, 422), (8.01, 422), (True, 422)])
+def test_poster_face_zoom_supports_small_faces_and_validates_bounds(client, scale, expected_status):
+    response = action(client, "upsert_contestant", contestant={"name": "竖版海报导师", "role": "mentor", "posterFace": {"x": 45, "y": 20, "scale": scale}})
+    assert response.status_code == expected_status
+
+
+def test_finish_saves_designated_winners_atomically_and_retry_does_not_redraw(client):
+    users = [register(client, f"现场的观众{i}") for i in range(3)]
+    race = start(client, 1)
+    for user in users:
+        join(client, user, race["id"])
+    action(client, "raffle_select", userIds=[users[0]["userId"]]).raise_for_status()
+    invalid = action(client, "raffle_finish", userIds=[users[1]["userId"], users[2]["userId"]])
+    assert invalid.status_code == 422
+    unchanged = state(client)["live"]["raffle"]
+    assert unchanged["status"] == "running" and unchanged["selectedUserIds"] == [users[0]["userId"]]
+    payload = {"action": "raffle_finish", "requestId": rid(), "expectedRevision": state(client)["revision"], "userIds": [users[2]["userId"]]}
+    result = client.post("/api/admin/action", json=payload)
+    result.raise_for_status()
+    done = result.json()["state"]["live"]["raffle"]
+    assert done["selectedUserIds"] == [users[2]["userId"]] and done["winners"][0]["id"] == users[2]["userId"]
+    assert client.post("/api/admin/action", json=payload).json()["replayed"]
+    audit = client.app.state.store.db.execute("SELECT action,detail FROM audit WHERE action IN ('raffle_select','raffle_draw','raffle_finish')").fetchall()
+    assert sum(row["action"] == "raffle_draw" for row in audit) == 1
+    selection = [json.loads(row["detail"]) for row in audit if row["action"] == "raffle_select"][-1]
+    assert selection["atFinish"] and selection["userIds"] == [users[2]["userId"]]
+
+
+def test_finish_can_clear_designation_in_same_transaction(client):
+    users = [register(client, f"清空的观众{i}") for i in range(2)]
+    race = start(client, 1)
+    for user in users:
+        join(client, user, race["id"])
+    action(client, "raffle_select", userIds=[users[0]["userId"]]).raise_for_status()
+    done = action(client, "raffle_finish", userIds=[]).json()["state"]["live"]["raffle"]
+    assert done["selectedUserIds"] == [] and done["status"] == "finished" and len(done["winners"]) == 1
+
+
+def test_actual_mv_playing_event_reaches_public_and_admin_without_periodic_wait(client):
+    user = register(client)
+    action(client, "live_mode", mode="finale").raise_for_status()
+    source_id = "immediate-sync-screen"
+    client.post("/api/admin/finale/clock-claim", json={"sourceId": source_id}).raise_for_status()
+    finale = action(client, "finale_transport", command="play").json()["state"]["live"]["finale"]
+    hub = client.app.state.vote.hub
+    public = hub.subscribe(user["userId"])
+    admin = hub.subscribe("clock-test-admin", admin=True)
+    try:
+        client.post("/api/admin/finale/clock", json={"sourceId": source_id, "revision": finale["revision"], "position": 0.02, "playing": True}).raise_for_status()
+        for subscriber in (public, admin):
+            event = subscriber.queue.get_nowait()
+            assert "event: finale_clock\n" in event and '"playing":true' in event
+            assert '"position":0.02' in event
+        assert not client.app.state.vote.clock_pending
+    finally:
+        hub.unsubscribe(public.id)
+        hub.unsubscribe(admin.id)
+
+
+def test_prepared_screen_keeps_phones_waiting_after_hidden_tab_lease_expires(client, monkeypatch):
+    action(client, "live_mode", mode="finale").raise_for_status()
+    client.post("/api/admin/finale/clock-claim", json={"sourceId": "hidden-prepared-screen"}).raise_for_status()
+    live = client.app.state.store.live
+    prepared_at = live.clock_lease_at
+    import services.vote.live as module
+    monkeypatch.setattr(module, "now_ms", lambda: prepared_at + 60000)
+    waiting = action(client, "finale_transport", command="play").json()["state"]["live"]["finale"]
+    assert waiting["requestedPlaying"] and not waiting["playing"] and waiting["position"] == 0
+    assert waiting["clockSource"] == "screen"
+    # Expiry still lets a replacement projection take over without a forced claim.
+    client.post("/api/admin/finale/clock-claim", json={"sourceId": "replacement-screen"}).raise_for_status()
+    client.post("/api/admin/finale/clock", json={"sourceId": "replacement-screen", "revision": waiting["revision"], "position": 0, "playing": True}).raise_for_status()
+    assert live.finale_view()["playing"]

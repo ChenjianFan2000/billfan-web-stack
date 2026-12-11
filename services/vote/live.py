@@ -23,7 +23,7 @@ ACTIONS = {
     "raffle_delete_prize": {"prizeId"},
     "raffle_start": {"prizeId"},
     "raffle_select": {"userIds"},
-    "raffle_finish": set(),
+    "raffle_finish": {"userIds"},
     "finale_settings": {"settings"},
     "finale_transport": {"command", "position"},
     "nickname_review": {"userId", "decision", "reason"},
@@ -95,7 +95,9 @@ def migrate(store) -> None:
 
 
 def number(value: Any, minimum: float, maximum: float, label: str) -> float:
-    if type(value) not in (int, float) or not math.isfinite(value) or not minimum <= value <= maximum:
+    # Check bounds before float conversion: an arbitrarily large JSON integer is
+    # invalid input, not an OverflowError from math.isfinite(int).
+    if type(value) not in (int, float) or not minimum <= value <= maximum or not math.isfinite(value):
         raise DomainError(422, "invalid_input", f"{label}需在 {minimum} 至 {maximum} 之间。")
     return value
 
@@ -207,7 +209,7 @@ class LiveState:
         players = [{"id": row["user_id"], "username": names.get(row["user_id"], "现场的观众"),
                     "progress": row["progress"], "active": stamp - row["updated_at"] <= ACTIVE_MS,
                     "lastSeenAt": row["updated_at"]} for row in self.entries.values()]
-        players.sort(key=lambda row: (-row["progress"], row["id"]))
+        players.sort(key=lambda row: (-row["progress"], self.entries[row["id"]]["joined_at"], row["id"]))
         return {**self.envelope(), "roundId": self.round["id"] if self.round else None,
                 "activePlayers": players, "selectedUserIds": json.loads(self.round["selected_ids"]) if self.round else []}
 
@@ -283,23 +285,45 @@ class LiveState:
                 value = band["weight"]
         return value
 
+    @classmethod
+    def rank_candidates(cls, rows, prize):
+        """Return a draw order, keeping equal progress equally likely below 100%."""
+        ranked = sorted(rows, key=lambda row: (-row["progress"], row["joined_at"], row["user_id"]))
+        bias = prize.get("rankingBias")
+        if bias == 100:
+            # At the right endpoint no randomness is involved. Joining time breaks
+            # progress ties; the identity is a stable fallback within one millisecond.
+            return ranked
+        strength = 4 * bias / (100 - bias) if bias is not None else None
+        first_rank, ranks = {}, []
+        for index, row in enumerate(ranked):
+            first_rank.setdefault(row["progress"], index)
+            # Compare exponential-race priorities in log space. This remains finite
+            # even immediately below 100%, where materializing weights would overflow.
+            uniform = (secrets.randbits(53) + 1) / (2 ** 53 + 1)
+            priority = math.log(-math.log(uniform))
+            if strength is None:
+                # Already-saved prizes/rounds retain their original probability bands.
+                priority -= math.log(cls.weight(row["progress"], prize["weights"]))
+            else:
+                percentile = first_rank[row["progress"]] / max(1, len(ranked) - 1)
+                priority += strength * percentile
+            ranks.append((priority, index, row))
+        ranks.sort(key=lambda item: (item[0], item[1]))
+        return [item[2] for item in ranks]
+
     def finish_in_transaction(self, actor):
         if not self.round or self.round["status"] != "running":
             raise DomainError(409, "raffle_closed", "没有正在进行的抽奖。")
         prize = json.loads(self.round["prize"])
-        selected = json.loads(self.round["selected_ids"])
+        # A manual finish can save the selection in this same transaction. Read the
+        # transaction's row rather than the pre-action in-memory snapshot.
+        selected = json.loads(self.store.db.execute("SELECT selected_ids FROM raffle_rounds WHERE id=?", (self.round["id"],)).fetchone()[0])
         available = list(self.entries.values())
         selected_rows = [self.entries[uid] for uid in selected if uid in self.entries]
         selected_ids = {row["user_id"] for row in selected_rows}
-        # Exponential weighted sampling: independent cryptographic randomness, without replacement.
-        ranks = []
-        for row in available:
-            if row["user_id"] not in selected_ids:
-                uniform = (secrets.randbits(53) + 1) / (2 ** 53 + 1)
-                priority = -math.log(uniform) / self.weight(row["progress"], prize["weights"])
-                ranks.append((priority, row))
-        ranks.sort(key=lambda item: item[0])
-        chosen = (selected_rows + [item[1] for item in ranks])[:prize["winnerCount"]]
+        candidates = [row for row in available if row["user_id"] not in selected_ids]
+        chosen = (selected_rows + self.rank_candidates(candidates, prize))[:prize["winnerCount"]]
         names = self.names()
         winners = [{"id": row["user_id"], "username": names.get(row["user_id"], "现场的观众"),
                     "progress": row["progress"], "rank": index + 1} for index, row in enumerate(chosen)]
@@ -307,7 +331,8 @@ class LiveState:
         stamp = now_ms()
         self.store.db.execute("UPDATE raffle_rounds SET status='finished',winners=?,finished_at=? WHERE id=?", (compact(winners), stamp, self.round["id"]))
         self.store.db.execute("INSERT INTO audit(action,admin_session,detail,created_at) VALUES ('raffle_draw',?,?,?)",
-            (actor, compact({"roundId": self.round["id"], "prizeId": prize["id"], "participants": len(available), "selectedUserIds": selected, "winners": winners}), stamp))
+            (actor, compact({"roundId": self.round["id"], "prizeId": prize["id"], "participants": len(available),
+                             "rankingBias": prize.get("rankingBias"), "selectedUserIds": selected, "winners": winners}), stamp))
 
     def tick(self):
         """Returns True exactly when the server deadline has finalized a round."""
@@ -328,6 +353,18 @@ class LiveState:
             finale["position"] += max(0, (now_ms() - finale["startedAt"]) / 1000)
         finale.update(playing=False, requestedPlaying=False, startedAt=now_ms(), revision=finale["revision"] + 1, clockSource="server", screenSeenAt=0)
         return finale
+
+    def select_in_transaction(self, identifiers):
+        if not self.round or self.round["status"] != "running" or now_ms() >= self.round["ends_at"]:
+            raise DomainError(409, "raffle_closed", "只能在抽奖过程中选择获奖者。")
+        maximum = json.loads(self.round["prize"])["winnerCount"]
+        if not isinstance(identifiers, list) or any(not isinstance(uid, str) for uid in identifiers) or len(identifiers) > maximum or len(set(identifiers)) != len(identifiers):
+            raise DomainError(422, "invalid_input", "指定获奖者不能重复或超过本轮获奖人数。")
+        existing_selected = set(json.loads(self.round["selected_ids"]))
+        for uid in identifiers:
+            if uid not in self.entries or (uid not in existing_selected and now_ms() - self.entries[uid]["updated_at"] > ACTIVE_MS):
+                raise DomainError(409, "raffle_inactive", "新增指定获奖者须为本轮活跃观众，请刷新名单。")
+        self.store.db.execute("UPDATE raffle_rounds SET selected_ids=? WHERE id=?", (compact(identifiers), self.round["id"]))
 
     def action(self, action, payload, effects):
         """Validate and write in the caller's admin transaction; reload only after commit."""
@@ -359,7 +396,7 @@ class LiveState:
             config["eggThresholds"] = thresholds
         elif action == "raffle_prize":
             value = payload.get("prize")
-            if not isinstance(value, dict) or set(value) - {"id", "name", "description", "duration", "winnerCount", "weights"}:
+            if not isinstance(value, dict) or set(value) - {"id", "name", "description", "duration", "winnerCount", "weights", "rankingBias"}:
                 raise DomainError(422, "invalid_input", "奖种信息格式不正确。")
             identifier = value.get("id")
             if identifier is not None and (not isinstance(identifier, str) or not identifier):
@@ -370,7 +407,13 @@ class LiveState:
                 raise DomainError(409, "prize_in_use", "正在进行的奖种不可修改。")
             if not identifier and len(config["prizes"]) >= 100:
                 raise DomainError(422, "prize_limit", "最多可设置 100 个奖种。")
-            bands = value.get("weights", [{"minProgress": 0, "weight": 1}, {"minProgress": 40, "weight": 3}, {"minProgress": 80, "weight": 8}])
+            # A legacy client may still submit weights. Keep that format unchanged;
+            # new editors submit one continuous rankingBias instead of approximating
+            # old bands (which have no equivalent rank-bias percentage).
+            bias = number(value["rankingBias"], 0, 100, "排名倾向") if "rankingBias" in value else None
+            if bias is None and "weights" not in value:
+                bias = 50
+            bands = value.get("weights", [{"minProgress": 0, "weight": 1}])
             if not isinstance(bands, list) or not 1 <= len(bands) <= 12:
                 raise DomainError(422, "invalid_input", "请设置 1 至 12 个概率梯度。")
             previous_min, previous_weight = -1, 0
@@ -388,6 +431,8 @@ class LiveState:
                      "description": self.store.clean_text(value.get("description", ""), 200, "奖品说明", allow_empty=True),
                      "duration": self.store.require_int(value.get("duration", 30), 10, 600, "游玩时长"),
                      "winnerCount": self.store.require_int(value.get("winnerCount", 1), 1, 50, "获奖人数"), "weights": bands}
+            if bias is not None:
+                prize["rankingBias"] = bias
             config["prizes"] = [prize if p["id"] == identifier else p for p in config["prizes"]] if identifier else config["prizes"] + [prize]
             effects["prizeId"] = prize["id"]
         elif action == "raffle_delete_prize":
@@ -410,18 +455,12 @@ class LiveState:
             config["finale"] = self.paused_finale()
             effects["roundId"] = identifier
         elif action == "raffle_select":
-            if not self.round or self.round["status"] != "running" or now_ms() >= self.round["ends_at"]:
-                raise DomainError(409, "raffle_closed", "只能在抽奖过程中选择获奖者。")
-            identifiers = payload.get("userIds")
-            maximum = json.loads(self.round["prize"])["winnerCount"]
-            if not isinstance(identifiers, list) or any(not isinstance(uid, str) for uid in identifiers) or len(identifiers) > maximum or len(set(identifiers)) != len(identifiers):
-                raise DomainError(422, "invalid_input", "指定获奖者不能重复或超过本轮获奖人数。")
-            existing_selected = set(json.loads(self.round["selected_ids"]))
-            for uid in identifiers:
-                if uid not in self.entries or (uid not in existing_selected and now_ms() - self.entries[uid]["updated_at"] > ACTIVE_MS):
-                    raise DomainError(409, "raffle_inactive", "新增指定获奖者须为本轮活跃观众，请刷新名单。")
-            self.store.db.execute("UPDATE raffle_rounds SET selected_ids=? WHERE id=?", (compact(identifiers), self.round["id"]))
+            self.select_in_transaction(payload.get("userIds"))
         elif action == "raffle_finish":
+            if "userIds" in payload:
+                self.select_in_transaction(payload["userIds"])
+                self.store.db.execute("INSERT INTO audit(action,admin_session,detail,created_at) VALUES ('raffle_select',?,?,?)",
+                    (effects["adminSession"], compact({"roundId": self.round["id"], "userIds": payload["userIds"], "atFinish": True}), now_ms()))
             self.finish_in_transaction(effects["adminSession"])
         elif action == "finale_settings":
             values = payload.get("settings")
@@ -448,18 +487,30 @@ class LiveState:
             command = payload.get("command")
             if not isinstance(command, str) or command not in {"play", "pause", "seek", "reset"}:
                 raise DomainError(422, "invalid_input", "播放操作不正确。")
+            stamp = now_ms()
+            screen_prepared = bool(self.clock_source_id)
             finale = self.finale_view()
             if finale["playing"]:
-                finale["position"] += max(0, (now_ms() - finale["startedAt"]) / 1000)
+                finale["position"] += max(0, (stamp - finale["startedAt"]) / 1000)
             if "position" in payload:
                 finale["position"] = number(payload["position"], 0, 14400, "播放位置")
             elif command == "seek":
                 raise DomainError(422, "invalid_input", "请提供跳转位置。")
             if command in {"play", "pause", "reset"}:
-                finale["playing"] = finale["requestedPlaying"] = command == "play"
+                finale["requestedPlaying"] = command == "play"
+            # A prepared projection owns the actual media clock. Do not start the
+            # phones during network delivery, autoplay checks or seek/buffer time.
+            # A hidden browser tab can lose its short ownership lease while the
+            # operator uses the admin tab. Keep waiting until that prepared screen
+            # reports playback or explicitly releases; lease expiry only allows
+            # another screen to claim ownership. With no prepared projection, the
+            # server remains the standalone clock.
+            finale["playing"] = finale["requestedPlaying"] and not screen_prepared
             if command == "reset":
                 finale["position"] = 0
-            finale.update(startedAt=now_ms(), revision=finale["revision"] + 1, clockSource="server", screenSeenAt=0)
+            finale.update(startedAt=stamp, revision=finale["revision"] + 1,
+                          clockSource="screen" if screen_prepared else "server",
+                          screenSeenAt=stamp if screen_prepared else 0, clockStale=False)
             config["finale"] = finale
         elif action == "nickname_review":
             uid = payload.get("userId")
@@ -509,16 +560,23 @@ class LiveState:
     def report_clock(self, payload, admin_session):
         if self.config["mode"] != "finale" or payload["revision"] != self.finale["revision"]:
             raise DomainError(409, "stale_finale", "播放指令已更新，请同步后重试。")
-        self.store.limits.check("screen-clock", payload["sourceId"], 700)
+        playing = payload["playing"] and self.finale["requestedPlaying"] and not payload.get("ended", False)
+        transport_changed = playing != self.finale["playing"] or (payload.get("ended", False) and self.finale["requestedPlaying"])
+        # Media transport changes must not wait behind a recent periodic report;
+        # otherwise phones can drift ahead through a buffer or remain frozen on play.
+        limit_key, interval = ("screen-clock-transport", 100) if transport_changed else ("screen-clock", 700)
+        self.store.limits.check(limit_key, payload["sourceId"], interval)
         self.claim_clock(payload["sourceId"], admin_session)
         stamp = now_ms()
         self.finale.update(position=payload["position"], startedAt=stamp,
-                           playing=payload["playing"] and self.finale["requestedPlaying"] and not payload.get("ended", False),
+                           playing=playing,
                            clockSource="screen", screenSeenAt=stamp)
         if payload.get("ended", False):
             self.finale["requestedPlaying"] = False
         self.clock_dirty = True
         self.store.limits.mark("screen-clock", payload["sourceId"])
+        if transport_changed:
+            self.store.limits.mark("screen-clock-transport", payload["sourceId"])
         return {"ok": True, "finale": self.finale_view(), **self.envelope()}
 
 

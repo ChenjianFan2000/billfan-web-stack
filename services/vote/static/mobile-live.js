@@ -1,5 +1,7 @@
-import {$, node, toast, errorMessage} from './ui.js?v=4';
-import {MotionInput} from './motion.js?v=4';
+import {$, node, toast, errorMessage} from './ui.js?v=6';
+import {MotionInput} from './motion.js?v=6';
+import {applyPortrait} from './portrait.js?v=6';
+import {feedback, reduceMotion} from './effects.js?v=6';
 
 const motionMessages = {
   idle: '点击启用体感，跟着现场一起动起来。', checking: '请允许访问动作与方向，然后轻轻晃动测试。',
@@ -17,6 +19,8 @@ export class LiveMobile {
     this.lastStroke = 0; this.flushAt = 0; this.batch = null; this.inFlight = null;
     this.joinRequest = null; this.joining = false; this.progressIdentity = -1; this.progressContext = -1;
     this.armed = false; this.throwing = false; this.armGeneration = 0;
+    this.throwRequest = null; this.eggReplay = null; this.replayPhase = ''; this.replayTimer = 0;
+    this.lastStrongMotionAt = 0; this.eggContext = '';
     this.panel = node('section', 'live-interaction'); this.panel.id = 'live-interaction'; this.panel.hidden = true;
     this.panel.innerHTML = `
       <header class="interaction-heading"><span class="interaction-brand">旦口 · LIVE</span><button class="live-nickname" type="button">我的昵称</button></header>
@@ -29,7 +33,7 @@ export class LiveMobile {
         <p class="raffle-rule">游得越远，中奖机会越大；获奖名单以现场揭晓为准。</p>
         <div class="raffle-controls"><button class="button primary full join-raffle" type="button">加入这一轮</button><button class="button full stroke-button" type="button" hidden>点按划水 · 前进一步 ↗</button><button class="text-button enable-motion" type="button">启用 / 重新授权体感</button></div>
         <p class="motion-status" role="status"></p><p class="swim-sample-note">赛道仅展示部分玩家 · 你的已确认进度会自动保存</p>
-        <section class="raffle-results" aria-live="polite" hidden><p class="eyebrow">LUCK FOUND YOU</p><h2 class="raffle-result-title">幸运名单揭晓</h2><ul class="raffle-winners"></ul></section>
+        <section class="raffle-results" aria-live="polite" hidden><span class="winner-gift" aria-hidden="true">✦</span><p class="eyebrow">LUCK FOUND YOU</p><h2 class="raffle-result-title">幸运名单揭晓</h2><p class="raffle-collection">结束后到台侧领取</p><ul class="raffle-winners"></ul></section>
       </section>
       <section class="phone-finale live-view" data-view="finale" hidden><canvas class="phone-stars" aria-hidden="true"></canvas><div class="phone-finale-caption"><p class="eyebrow">ONE LAST SONG. ALL OF US.</p><h1>你就说旦口不旦口</h1><p class="finale-play-status">等待主持人播放片尾曲</p></div><div class="finale-tools"><button class="text-button enable-motion" type="button">开启晃动星空</button><button class="text-button finale-calm" type="button" aria-pressed="false">减弱动效</button><p class="motion-status" role="status"></p></div></section>`;
     $('.public-main')?.append(this.panel);
@@ -37,14 +41,15 @@ export class LiveMobile {
     this.mentor.innerHTML = `
       <p class="egg-kicker">导师专属 · 喜欢就送 TA 一颗蛋</p>
       <div class="egg-scene" tabindex="0" role="group" aria-label="准备后可晃动手机或向上划动投掷鸡蛋">
-        <div class="egg-target"><div class="egg-target-head"><img src="/assets/mascot-sign.jpg" alt="导师"></div><div class="egg-target-body"></div></div>
+        <div class="egg-target"><div class="egg-target-head"><img src="/assets/mascot-sign.jpg" alt="导师"></div><div class="egg-target-body"><div class="egg-impact" aria-hidden="true"><span class="egg-yolk"></span><i></i><i></i><i></i><i></i></div></div></div>
         <div class="egg-float"><span class="egg-shine"></span><span class="egg-face">⌣</span></div>
-        <div class="egg-impact" aria-hidden="true"><span class="egg-yolk"></span><i></i><i></i><i></i><i></i><i></i><i></i><b>好笑到裂开！</b></div><span class="egg-trail" aria-hidden="true"></span>
+        <span class="egg-replay-caption" aria-live="polite"></span><span class="egg-trail" aria-hidden="true"></span>
         <span class="egg-gesture">握紧手机 · 向前挥动</span>
       </div>
       <p class="egg-status" role="status">准备好，把快乐投向舞台。</p>
       <button class="button primary full arm-egg" type="button">准备投掷 ↗</button>
       <div class="egg-armed-controls" hidden><button class="button full tap-egg" type="button">点按投掷 / 在鸡蛋上向上划</button><button class="text-button cancel-egg" type="button">取消准备</button></div>
+      <button class="text-button replay-egg" type="button" hidden>回看这次命中 ↻</button>
       <p class="motion-status" role="status"></p>
       <details class="motion-help"><summary>体感没有反应？</summary><p>先允许“动作与方向”访问，再挥动测试；若系统没有弹出授权、拒绝了授权，或微信不提供数据，仍可使用点按 / 向上划动。不要松手或真的抛出手机。</p><label>识别灵敏度 <select class="motion-sensitivity"><option value="1">标准</option><option value="0.7">更灵敏</option><option value="1.3">降低误触</option></select></label><button class="text-button enable-motion" type="button">重新授权 / 测试</button></details>
       <p class="egg-fine-print">每位导师一颗蛋 · 准备可取消，投出成功后不可撤回</p>`;
@@ -56,6 +61,7 @@ export class LiveMobile {
     $('.arm-egg', this.mentor).addEventListener('click', () => this.arm());
     $('.cancel-egg', this.mentor).addEventListener('click', () => this.cancelArm());
     $('.tap-egg', this.mentor).addEventListener('click', () => this.throwEgg());
+    $('.replay-egg', this.mentor).addEventListener('click', () => this.replayEgg());
     $('.motion-sensitivity', this.mentor).addEventListener('change', event => this.sensor.setSensitivity(event.target.value));
     $('.join-raffle', this.panel).addEventListener('click', () => this.join());
     $('.stroke-button', this.panel).addEventListener('click', () => this.stroke());
@@ -63,14 +69,15 @@ export class LiveMobile {
       this.calm = !this.calm; event.target.setAttribute('aria-pressed', String(this.calm));
       event.target.textContent = this.calm ? '恢复动效' : '减弱动效'; this.renderFinale();
     });
-    this.bindSwipe($('.egg-scene', this.mentor), () => this.throwEgg(), true);
+    this.bindSwipe($('.egg-scene', this.mentor), () => this.throwEgg('swipe'), true);
     this.bindSwipe($('.swim-sea', this.panel), () => this.stroke(), false);
     this.sensor.addEventListener('status', () => this.renderMotion());
-    this.sensor.addEventListener('throw', () => this.throwEgg());
+    this.sensor.addEventListener('throw', () => this.throwEgg('motion'));
     this.sensor.addEventListener('shake', () => this.stroke());
     const tilt = event => {
-      const {x, y} = event.detail;
-      if (!this.mentor.hidden && !this.throwing) {
+      const {x, y, force, spin} = event.detail;
+      if (force > 4 || spin > 70) this.lastStrongMotionAt = Date.now();
+      if (!this.mentor.hidden && !this.throwing && !this.eggReplay) {
         $('.egg-float', this.mentor).style.setProperty('--tilt-x', (x * 25).toFixed(1) + 'px');
         $('.egg-float', this.mentor).style.setProperty('--tilt-y', (y * 17).toFixed(1) + 'px');
         $('.egg-float', this.mentor).style.setProperty('--tilt-r', (x * 19).toFixed(1) + 'deg');
@@ -81,14 +88,23 @@ export class LiveMobile {
     this.tickTimer = setInterval(() => this.tick(), 250);
     client.addEventListener('change', () => this.render());
     client.addEventListener('connection', () => this.render());
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.cancelArm(); else this.render(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.cancelArm();
+        if (this.eggReplay) {
+          clearTimeout(this.replayTimer); this.replayTimer = 0; this.replayPhase = 'waiting';
+          this.eggReplay.readyAt = Date.now() + 400;
+          this.mentor.classList.remove('replaying', 'hit'); this.mentor.classList.add('replay-waiting');
+        }
+      } else { this.render(); this.tryEggReplay(); }
+    });
     this.renderMotion();
   }
   contestant() { return this.client.state?.contestants?.find(c => c.id === this.client.state.currentId); }
   canThrow() {
     const c = this.contestant();
     return this.mode === 'vote' && isMentor(c) && c.voting === 'open' && this.client.live &&
-      !this.client.pending.size && Date.now() >= this.client.nextVoteAt && !this.client.state.me?.votes?.includes(c.id);
+      !this.throwing && !this.eggReplay && !this.client.pending.size && Date.now() >= this.client.nextVoteAt && !this.client.state.me?.votes?.includes(c.id);
   }
   bindSwipe(element, callback, upward) {
     let start;
@@ -119,47 +135,100 @@ export class LiveMobile {
     this.renderMentor();
   }
   cancelArm() { ++this.armGeneration; this.armed = false; this.mentor.classList.remove('armed'); this.renderMentor(); }
-  async throwEgg() {
+  async throwEgg(input = 'tap') {
     if (!this.armed || this.throwing || !this.canThrow() || document.hidden) return;
     const c = this.contestant(), identity = this.client.identityEpoch, context = this.client.contextEpoch;
-    this.armed = false; this.throwing = true; this.mentor.classList.remove('armed', 'hit'); this.mentor.classList.add('throwing');
+    const request = {actorId: c.id, identity, context, input, sentAt: Date.now()};
+    this.throwRequest = request;
+    this.armed = false; this.throwing = true; this.mentor.classList.remove('armed', 'hit'); this.mentor.classList.add('sending');
     this.renderMentor();
     let success = false;
     try { success = await this.client.vote(c, true); }
     catch (error) {
-      success = Boolean(this.client.state?.me?.votes?.includes(c.id));
-      if (!success) toast(errorMessage(error));
+      if (this.eggContextMatches(request)) {
+        success = Boolean(this.client.state?.me?.votes?.includes(c.id));
+        if (!success) toast(errorMessage(error));
+      }
     }
     finally {
-      this.throwing = false; this.mentor.classList.remove('throwing');
-      if (identity === this.client.identityEpoch && context === this.client.contextEpoch && c.id === this.contestant()?.id && success) {
-        this.mentor.classList.add('hit');
-        try { navigator.vibrate?.([35, 40, 70]); } catch (_) { /* Optional haptics. */ }
-        toast('砸中了！这一颗蛋已经送达，不可撤回。');
+      // Old replies cannot animate a different mentor or release a newer request.
+      if (this.throwRequest === request) {
+        this.throwRequest = null; this.throwing = false; this.mentor.classList.remove('sending');
+        if (success && this.eggContextMatches(request)) {
+          this.eggReplay = {...request, readyAt: Math.max(request.sentAt + (input === 'motion' ? 1100 : 480), Date.now() + 160), deadline: Date.now() + 2600};
+          this.replayPhase = 'waiting'; this.mentor.classList.add('replay-waiting');
+          this.tryEggReplay();
+        }
+        this.renderMentor();
       }
-      this.renderMentor();
     }
+  }
+  eggContextMatches(value) {
+    return value && value.identity === this.client.identityEpoch && value.context === this.client.contextEpoch &&
+      value.actorId === this.contestant()?.id && this.mode === 'vote';
+  }
+  clearEggReplay() {
+    clearTimeout(this.replayTimer); this.replayTimer = 0; this.eggReplay = null; this.replayPhase = '';
+    this.mentor.classList.remove('replaying', 'replay-waiting', 'hit');
+    $('.egg-replay-caption', this.mentor).textContent = '';
+  }
+  replayEgg() {
+    const c = this.contestant();
+    if (!isMentor(c) || this.mode !== 'vote' || this.throwing || !this.client.state.me?.votes?.includes(c.id)) return;
+    this.clearEggReplay();
+    this.eggReplay = {actorId: c.id, identity: this.client.identityEpoch, context: this.client.contextEpoch, input: 'replay', readyAt: Date.now(), deadline: Date.now()};
+    this.replayPhase = 'waiting'; this.tryEggReplay();
+  }
+  tryEggReplay() {
+    const replay = this.eggReplay;
+    if (!replay || this.replayPhase !== 'waiting') return;
+    clearTimeout(this.replayTimer); this.replayTimer = 0;
+    if (!this.eggContextMatches(replay)) { this.clearEggReplay(); return; }
+    if (document.hidden) return; // Return to the phone first; replay does not expire in the background.
+    const settleAt = replay.input === 'motion' ? Math.min(replay.deadline, this.lastStrongMotionAt + 380) : 0;
+    const delay = Math.max(0, replay.readyAt - Date.now(), settleAt - Date.now());
+    if (delay) { this.replayTimer = setTimeout(() => this.tryEggReplay(), Math.min(delay, 300)); return; }
+    this.replayPhase = 'flying'; this.mentor.classList.remove('replay-waiting', 'hit');
+    void this.mentor.offsetWidth; this.mentor.classList.add('replaying');
+    $('.egg-replay-caption', this.mentor).textContent = reduceMotion() ? '这一颗蛋，已送达！' : 'TA 试图闪躲…';
+    this.renderMentor();
+    const finish = () => {
+      if (this.eggReplay !== replay || !this.eggContextMatches(replay)) return;
+      this.mentor.classList.remove('replaying'); this.mentor.classList.add('hit');
+      this.eggReplay = null; this.replayPhase = ''; this.replayTimer = 0;
+      $('.egg-replay-caption', this.mentor).textContent = '闪躲未遂，好笑到裂开！';
+      this.renderMentor();
+    };
+    this.replayTimer = setTimeout(() => {
+      if (this.eggReplay !== replay || !this.eggContextMatches(replay)) return;
+      this.replayPhase = 'hit'; this.mentor.classList.add('hit');
+      $('.egg-replay-caption', this.mentor).textContent = '闪躲未遂，好笑到裂开！';
+      try { navigator.vibrate?.([25, 30, 45]); } catch (_) { /* Optional haptics. */ }
+      this.renderMentor();
+      this.replayTimer = setTimeout(finish, reduceMotion() ? 0 : 1000);
+    }, reduceMotion() ? 0 : 1060);
   }
   renderMentor() {
     const c = this.contestant(), mentor = this.mode === 'vote' && isMentor(c);
+    const context = [this.client.contextEpoch, this.client.identityEpoch, c?.id, this.mode].join(':');
+    if (context !== this.eggContext) {
+      this.eggContext = context; this.clearEggReplay(); this.throwRequest = null; this.throwing = false;
+      this.mentor.classList.remove('sending'); this.armed = false;
+    }
     this.mentor.hidden = !mentor;
     const voteArea = $('.vote-area'); if (voteArea) voteArea.hidden = mentor;
     if (!mentor) { this.armed = false; return; }
     const voted = this.client.state?.me?.votes?.includes(c.id);
-    if (this.mentor.dataset.actor !== c.id + ':' + c.epoch) {
-      this.mentor.dataset.actor = c.id + ':' + c.epoch;
-      this.mentor.classList.remove('hit'); this.armed = false;
-    }
     if (!this.canThrow()) this.armed = false;
     this.mentor.classList.toggle('armed', this.armed);
     const image = $('.egg-target-head img', this.mentor);
-    const src = c.posterUrl || '/assets/mascot-sign.jpg'; if (image.getAttribute('src') !== src) image.src = src;
-    image.alt = c.name; image.style.objectPosition = (c.posterFace?.x ?? 50) + '% ' + (c.posterFace?.y ?? 30) + '%';
+    applyPortrait(image, c);
     const arm = $('.arm-egg', this.mentor); arm.hidden = this.armed;
     arm.disabled = !this.canThrow();
-    arm.textContent = this.throwing ? '鸡蛋飞行中 · 等待确认…' : voted ? '✓ 已砸中 · 这一颗已保存' : c.voting !== 'open' ? '等待主持人开启砸蛋' : !this.client.live ? '正在重新连接现场…' : '准备投掷 ↗';
+    arm.textContent = this.throwing ? '已经出手 · 正在确认…' : this.eggReplay ? (this.replayPhase === 'waiting' ? '✓ 已送达 · 等你看回手机' : '精彩命中回放中…') : voted ? '✓ 已砸中 · 这一颗已保存' : c.voting !== 'open' ? '等待主持人开启砸蛋' : !this.client.live ? '正在重新连接现场…' : '准备投掷 ↗';
     $('.egg-armed-controls', this.mentor).hidden = !this.armed;
-    $('.egg-status', this.mentor).textContent = this.throwing ? '正在确认，暂时不要重复投掷。' : voted ? '谢谢你的快乐认证。去看看舞台上的 TA 吧！' : this.armed ? '已经准备好！向前挥动手机，或在鸡蛋上向上划。' : '准备好，把快乐投向舞台。';
+    $('.replay-egg', this.mentor).hidden = !voted || Boolean(this.eggReplay) || this.throwing;
+    $('.egg-status', this.mentor).textContent = this.throwing ? '正在确认，暂时不要重复投掷。' : this.eggReplay ? (this.replayPhase === 'waiting' ? '握稳手机，精彩回放马上开始。' : '鸡蛋已保存，看看 TA 能不能躲过这一颗。') : voted ? '谢谢你的快乐认证。去看看舞台上的 TA 吧！' : this.armed ? '已经准备好！向前挥动手机，或在鸡蛋上向上划。' : '准备好，把快乐投向舞台。';
   }
   async join() {
     if (this.client.state?.me?.needsNickname) { this.editNickname(); return; }
@@ -229,7 +298,8 @@ export class LiveMobile {
   }
   renderProgress() {
     const round = this.client.state?.live?.raffle; if (!round) return;
-    $('.my-progress', this.panel).textContent = this.localProgress;
+    const progress = $('.my-progress', this.panel);
+    if (progress.textContent !== String(this.localProgress)) { progress.textContent = this.localProgress; feedback(progress, 'number', {duration: 220}); }
     const waiting = Math.max(0, this.localProgress - this.ackProgress);
     $('.swim-save-note', this.panel).textContent = !this.client.live ? '连接恢复后可继续划水，已确认进度仍然保留。' :
       this.client.now() >= round.endsAt ? '本轮已截止，按服务器已确认进度开奖。' :
@@ -254,6 +324,8 @@ export class LiveMobile {
     const joined = me?.joined && me.roundId === round.id, finished = round.status !== 'running';
     $('.raffle-prize', this.panel).textContent = round.prize?.name || '快乐，游向你。';
     $('.raffle-description', this.panel).textContent = round.prize?.description || '让你的小旦口向前游，幸运就在前方。';
+    const bias = round.prize?.rankingBias;
+    $('.raffle-rule', this.panel).textContent = bias === 0 ? '本轮完全等概率，每位参与者都有相同的随机抽取机会。' : bias === 100 ? '本轮按已确认进度排名取前 ' + (round.prize?.winnerCount || 1) + ' 名；同进度按加入先后排序。' : '游得越远，中奖机会越大；获奖名单以现场揭晓为准。';
     $('.raffle-people', this.panel).textContent = (round.participants || 0) + ' 人已加入';
     $('.my-swim-name', this.panel).textContent = this.client.state?.me?.username || '我的小旦口';
     $('.join-raffle', this.panel).hidden = Boolean(joined || finished);
@@ -263,38 +335,61 @@ export class LiveMobile {
     $('.stroke-button', this.panel).disabled = !this.client.live || this.client.now() >= round.endsAt;
     $('.raffle-controls', this.panel).hidden = finished;
     $('.raffle-results', this.panel).hidden = !finished;
-    const peers = $('.swim-peers', this.panel); peers.replaceChildren();
+    const peers = $('.swim-peers', this.panel);
+    const existing = new Map([...peers.children].map(element => [element.dataset.player, element]));
+    const visiblePeers = (round.peers || []).filter(p => p.id !== own).slice(0, 5);
+    const visibleIds = new Set(visiblePeers.map(p => p.id));
+    for (const [id, element] of existing) if (!visibleIds.has(id)) element.remove();
     const max = Math.max(60, this.localProgress + 12, ...(round.peers || []).map(p => p.progress + 12));
-    (round.peers || []).filter(p => p.id !== own).slice(0, 5).forEach((p, index) => {
-      const swimmer = node('div', 'peer-swimmer'); swimmer.style.top = (18 + index * 36) + 'px';
+    visiblePeers.forEach((p, index) => {
+      let swimmer = existing.get(p.id);
+      if (!swimmer) {
+        swimmer = node('div', 'peer-swimmer'); swimmer.dataset.player = p.id;
+        const img = node('img'); img.src = '/assets/mascot-jump.jpg'; img.alt = ''; img.width = 37; img.height = 40;
+        swimmer.append(img, node('span')); peers.append(swimmer); feedback(swimmer, 'fade');
+      }
+      swimmer.style.top = (18 + index * 36) + 'px';
       swimmer.style.left = (8 + Math.min(.86, p.progress / max) * 78) + '%';
-      const img = node('img'); img.src = '/assets/mascot-jump.jpg'; img.alt = ''; img.width = 37; img.height = 40;
-      swimmer.append(img, node('span', '', p.username || '现场的观众')); peers.append(swimmer);
+      $('span', swimmer).textContent = p.username || '现场的观众';
     });
+    const results = $('.raffle-results', this.panel);
     if (finished) {
       const winners = round.winners || [], won = winners.some(p => p.id === own || p.userId === own);
-      $('.raffle-result-title', this.panel).textContent = won ? '幸运是你！快到舞台领取奖品' : winners.length ? '幸运名单揭晓，为他们鼓掌！' : '本轮已结束，等待下一轮快乐';
-      const list = $('.raffle-winners', this.panel); list.replaceChildren();
-      winners.forEach(p => list.append(node('li', (p.id === own || p.userId === own) ? 'my-win' : '', '✦ ' + (p.username || '现场的观众'))));
+      $('.raffle-result-title', this.panel).textContent = won ? '幸运是你！' : winners.length ? '幸运名单揭晓，为他们鼓掌！' : '本轮已结束，等待下一轮快乐';
+      $('.raffle-collection', this.panel).hidden = !winners.length;
+      const signature = JSON.stringify([round.id, own, winners]);
+      if (results.dataset.result !== signature) {
+        const firstReveal = results.dataset.round !== round.id;
+        results.dataset.result = signature; results.dataset.round = round.id;
+        const list = $('.raffle-winners', this.panel); list.replaceChildren();
+        winners.forEach((p, index) => {
+          const item = node('li', (p.id === own || p.userId === own) ? 'my-win' : '', '✦ ' + (p.username || '现场的观众'));
+          list.append(item); if (firstReveal) feedback(item, 'enter', {delay: Math.min(index, 6) * 80});
+        });
+        if (firstReveal) { feedback(results, 'modal', {duration: 600}); feedback($('.winner-gift', results), 'confirm', {duration: 900}); }
+      }
       this.localProgress = this.ackProgress; this.batch = null;
-    }
+    } else { delete results.dataset.result; delete results.dataset.round; }
     this.renderProgress(); this.updateCountdown();
   }
   updateCountdown() {
     const round = this.client.state?.live?.raffle; if (!round) return;
     const seconds = Math.max(0, Math.ceil((round.endsAt - this.client.now()) / 1000));
-    $('.raffle-seconds', this.panel).textContent = round.status === 'running' ? seconds : '0';
+    const counter = $('.raffle-seconds', this.panel), value = round.status === 'running' ? String(seconds) : '0';
+    if (counter.textContent !== value) {
+      counter.textContent = value; if (seconds <= 5 && round.status === 'running') feedback(counter, 'confirm', {duration: 380});
+    }
     $('.raffle-clock', this.panel).classList.toggle('final-seconds', seconds <= 5 && round.status === 'running');
     if (!seconds) { $('.stroke-button', this.panel).disabled = true; this.renderProgress(); }
   }
   async renderFinale() {
     if (this.mode !== 'finale') { this.starfield?.stop(); return; }
     const finale = this.client.state?.live?.finale || {};
-    $('.finale-play-status', this.panel).textContent = finale.playing ? '让你的星光，跟着全场一起流动。' : '等待主持人播放片尾曲';
+    $('.finale-play-status', this.panel).textContent = finale.clockStale ? '正在重新对齐现场播放…' : finale.playing ? '让你的星光，跟着全场一起流动。' : finale.requestedPlaying ? '等待现场 MV 起播，星光会同步亮起。' : finale.position > 0 ? '片尾曲已暂停，星光与你一起等候。' : '等待主持人播放片尾曲';
     $('.phone-finale', this.panel).classList.toggle('playing', Boolean(finale.playing));
     try {
       if (!this.starfield) {
-        this.finaleImport ||= import('./finale.js?v=4');
+        this.finaleImport ||= import('./finale.js?v=6');
         const {Starfield} = await this.finaleImport;
         if (this.mode !== 'finale') return;
         this.starfield ||= new Starfield($('.phone-stars', this.panel), {mobile: true});
@@ -310,6 +405,7 @@ export class LiveMobile {
   render() {
     const state = this.client.state; if (!state) return;
     const mode = state.live?.mode || 'vote';
+    const changedMode = mode !== this.mode;
     if (mode !== this.mode) {
       this.cancelArm(); this.mode = mode;
       if (mode !== 'finale') this.starfield?.stop();
@@ -318,6 +414,10 @@ export class LiveMobile {
     document.body.classList.toggle('live-takeover', mode !== 'vote');
     document.body.classList.toggle('finale-takeover', mode === 'finale');
     this.panel.querySelectorAll('.live-view').forEach(section => { section.hidden = section.dataset.view !== (['raffle','finale'].includes(mode) ? mode : 'wait'); });
+    if (changedMode) {
+      const view = mode === 'vote' ? $('.ticket') || $('.players-list') : this.panel.querySelector('.live-view:not([hidden])');
+      feedback(view, 'enter', {duration: 480});
+    }
     $('.live-nickname', this.panel).textContent = (state.me?.username || '我的昵称') + ' · 修改';
     $('.wait-message', this.panel).textContent = mode === 'mentor_result' ? '导师的快乐认证已经送到，请看现场大屏！' : '跟着主持人的节奏，一起等待下一份快乐。';
     this.renderMentor();

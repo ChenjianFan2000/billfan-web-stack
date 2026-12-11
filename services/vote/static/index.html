@@ -8,8 +8,8 @@
   <meta name="referrer" content="no-referrer">
   <title>现场投票 · 旦口喜剧大赛</title>
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/style.css?v=4"><link rel="stylesheet" href="/live.css?v=4">
-  <script type="module" src="/app.js?v=4"></script>
+  <link rel="stylesheet" href="/style.css?v=6"><link rel="stylesheet" href="/live.css?v=6">
+  <script type="module" src="/app.js?v=6"></script>
 </head>
 <body data-page="vote">
   <a class="skip-link" href="#main">跳到投票区域</a>
@@ -45,7 +45,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <div id="identity-dialog" class="modal-backdrop" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="identity-title" tabindex="-1"><button class="modal-close" type="button" aria-label="关闭">×</button><span class="eyebrow">MY VOTE MEMORY</span><h2 id="identity-title">你的每一票，都记得。</h2><p>同一浏览器再次进入时，会自动找回你的投票。切出去再回来，未锁票的选择仍然可以修改。</p><p class="muted">如果清空了浏览器数据、更换浏览器或使用无痕模式，自动识别可能失效。保存恢复链接，可以主动找回原来的记录。</p><button id="copy-recovery" class="button primary full" type="button">复制我的恢复链接</button><p class="fine-print">恢复链接代表你的投票身份，请只留给自己。</p><details><summary>我有之前的恢复链接</summary><form id="recovery-form"><label for="recovery-input">粘贴链接或恢复码</label><input id="recovery-input" type="text" autocomplete="off" placeholder="在这里粘贴"><button class="button full" type="submit">恢复原来的投票</button></form></details><div id="copy-fallback" hidden><label for="recovery-output">长按复制此链接</label><textarea id="recovery-output" readonly rows="3"></textarea></div></section></div>
 
-  <div id="username-dialog" class="modal-backdrop" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="username-title" tabindex="-1"><button class="modal-close" type="button" aria-label="稍后设置昵称">×</button><span class="eyebrow">YOUR NAME, YOUR VOICE</span><h2 id="username-title">今天，你是谁的小快乐？</h2><p>用「xxx的xxx」给自己起个昵称。弹幕、抽奖和大屏庆祝都会显示，可以随时修改。</p><p id="nickname-reason" class="nickname-reason" hidden></p><form id="username-form"><label for="username-input">我的昵称</label><input id="username-input" name="username" type="text" maxlength="40" autocomplete="nickname" placeholder="例如：爱笑的小鱼" aria-describedby="username-help username-error" required><div class="nickname-examples"><button type="button" data-nickname-example="爱笑的小鱼">爱笑的小鱼</button><button type="button" data-nickname-example="旦口的快乐星球">旦口的快乐星球</button><button type="button" data-nickname-example="今晚的幸运观众">今晚的幸运观众</button></div><p id="username-help" class="fine-print">最多20个字符，包含“的”，前后都需要文字。请使用友善的昵称，工作人员可以退回不合适的名字。</p><p id="username-error" class="inline-error" role="alert" hidden></p><button id="save-username" class="button primary full" type="submit">保存昵称，加入快乐</button><p class="nickname-required">稍后也可设置；发送弹幕、参加抽奖前需要填写。</p></form></section></div>
+  <div id="username-dialog" class="modal-backdrop" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="username-title" tabindex="-1"><button class="modal-close" type="button" aria-label="稍后设置昵称">×</button><span class="eyebrow">YOUR NAME, YOUR VOICE</span><h2 id="username-title">今天，你是谁的小快乐？</h2><p>用「xxx的xxx」给自己起个昵称。弹幕、抽奖和大屏庆祝都会显示，可以随时修改。</p><p id="nickname-reason" class="nickname-reason" hidden></p><form id="username-form"><label for="username-input">我的昵称</label><input id="username-input" name="username" type="text" maxlength="40" autocomplete="nickname" placeholder="输入你的昵称" aria-describedby="username-help username-error" required><p id="username-help" class="fine-print">最多20个字符，包含“的”，前后都需要文字。请使用友善的昵称，工作人员可以退回不合适的名字。</p><p id="username-error" class="inline-error" role="alert" hidden></p><button id="save-username" class="button primary full" type="submit">保存昵称，加入快乐</button><p class="nickname-required">稍后也可设置；发送弹幕、参加抽奖前需要填写。</p></form></section></div>
   <noscript><div class="noscript">请开启浏览器 JavaScript 后使用现场投票。</div></noscript>
 </body>
 </html>

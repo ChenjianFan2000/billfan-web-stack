@@ -185,9 +185,13 @@ async function fixture(page,{url,server=new MockApi()}={}){
   const context=dom.getInternalVMContext(), modules=new Map();
   async function load(file){
     if(modules.has(file))return modules.get(file);
-    const module=new vm.SourceTextModule(await fs.readFile(file,'utf8'),{context,identifier:file});modules.set(file,module);
-    await module.link((specifier,reference)=>load(path.resolve(path.dirname(reference.identifier),specifier.split('?')[0])));
-    return module;
+    const pending=(async()=>{
+      const module=new vm.SourceTextModule(await fs.readFile(file,'utf8'),{context,identifier:file});
+      await module.link((specifier,reference)=>load(path.resolve(path.dirname(reference.identifier),specifier.split('?')[0])));
+      return module;
+    })();
+    modules.set(file,pending);
+    return pending;
   }
   await (await load(path.join(ROOT,page==='admin'?'admin.js':'app.js'))).evaluate();
   const $=selector=>w.document.querySelector(selector), $$=selector=>[...w.document.querySelectorAll(selector)];
@@ -220,14 +224,17 @@ class LiveMockApi extends MockApi {
     if(!recognized.includes(body.action))return super.action(body);
     assert.equal(body.expectedRevision,this.revision);assert.ok(body.requestId.length>=8);
     switch(body.action){
-      case 'live_mode':this.live.mode=body.mode;this.live.resultContestantId=body.contestantId||null;break;
+      case 'live_mode':{
+        if(body.mode==='mentor_result'){const actor=this.contestants.find(c=>c.id===body.contestantId);if(!actor||actor.role!=='mentor'||!actor.published||actor.voting!=='locked')return this.fail('mentor_result_unavailable','请先锁定导师投票并公布鸡蛋数。');}
+        this.live.mode=body.mode;this.live.resultContestantId=body.contestantId||null;break;
+      }
       case 'live_settings':this.live.eggThresholds=body.eggThresholds;break;
       case 'nickname_review':{const user=this.users.find(x=>x.id===body.userId);user.nicknameStatus=body.decision==='reject'?'rejected':'active';user.nicknameReason=body.reason||'';break;}
       case 'raffle_prize':{const p={...body.prize,id:body.prize.id||'p_'+(this.live.prizes.length+1)};const index=this.live.prizes.findIndex(x=>x.id===p.id);if(index>=0)this.live.prizes[index]=p;else this.live.prizes.push(p);break;}
       case 'raffle_delete_prize':this.live.prizes=this.live.prizes.filter(p=>p.id!==body.prizeId);break;
       case 'raffle_start':{const p=this.live.prizes.find(p=>p.id===body.prizeId);this.live.mode='raffle';this.live.raffle={id:'r_1',roundId:'r_1',prizeId:p.id,prize:p,status:'running',startedAt:Date.now(),endsAt:Date.now()+p.duration*1000,participants:2,peers:[],selectedUserIds:[],winners:[]};this.roster=this.users.map((u,i)=>({id:u.id,username:u.username,progress:50+i*120,active:true}));break;}
       case 'raffle_select':this.live.raffle.selectedUserIds=body.userIds;break;
-      case 'raffle_finish':this.live.raffle.status='finished';this.live.raffle.winners=this.roster.filter(p=>this.live.raffle.selectedUserIds.includes(p.id));break;
+      case 'raffle_finish':if(body.userIds!==undefined)this.live.raffle.selectedUserIds=body.userIds;this.live.raffle.status='finished';this.live.raffle.winners=this.roster.filter(p=>this.live.raffle.selectedUserIds.includes(p.id));break;
       case 'finale_settings':Object.assign(this.live.finale,body.settings);this.live.finale.revision++;break;
       case 'finale_transport':{const f=this.live.finale;if(body.position!==undefined)f.position=body.position;if(body.command==='reset')f.position=0;if(['play','pause','reset'].includes(body.command))f.playing=f.requestedPlaying=body.command==='play';f.startedAt=Date.now();f.revision++;break;}
     }
@@ -245,6 +252,26 @@ test('new admin: actor role and face controls reach upsert without losing existi
     const request=f.server.calls.find(c=>c.body?.action==='upsert_contestant');assert.equal(request.body.contestant.role,'contestant');assert.deepEqual(request.body.contestant.posterFace,{x:62,y:22,scale:2});assert.equal(request.body.contestant.name,'姜饼');
   }finally{f.clean();}
 });
+test('new admin: replacing a vertical poster immediately updates the real portrait and supports face targeting',async()=>{
+  const f=await fixture('admin',{server:new LiveMockApi()});
+  try{
+    await until(()=>!f.$('#lock-voting').disabled,'admin live');
+    const row=f.$$('.admin-contestant')[0];f.click([...row.querySelectorAll('button')].find(b=>b.textContent==='编辑'));
+    f.w.URL.createObjectURL=()=>ORIGIN.replace('https:','blob:https:')+'/new-poster';f.w.URL.revokeObjectURL=()=>{};
+    const file=new f.w.File(['poster'],'vertical.png',{type:'image/png'});Object.defineProperty(f.$('#contestant-poster'),'files',{value:[file],configurable:true});
+    f.change('#contestant-poster');
+    const poster=f.$('#contestant-poster-preview'),portrait=f.$('#contestant-face-preview');
+    for(const image of [poster,portrait]){Object.defineProperty(image,'naturalWidth',{value:1000,configurable:true});Object.defineProperty(image,'naturalHeight',{value:2000,configurable:true});}
+    poster.getBoundingClientRect=()=>({left:0,top:0,width:200,height:280});
+    f.input('#contestant-face-scale','6');portrait.dispatchEvent(new f.w.Event('load'));
+    poster.dispatchEvent(new f.w.MouseEvent('click',{bubbles:true,clientX:65,clientY:56}));
+    assert.equal(f.$('#contestant-face-x').value,'25');assert.equal(f.$('#contestant-face-y').value,'20');assert.equal(f.$('#contestant-face-scale').max,'8');
+    assert.equal(portrait.src,'blob:'+ORIGIN+'/new-poster');assert.equal(portrait.dataset.portrait,'poster');
+    assert.equal(portrait.style.width,'600%');assert.equal(portrait.style.height,'1200%');assert.equal(portrait.style.left,'-100%');assert.equal(portrait.style.top,'-190%');
+    assert.ok(parseFloat(f.$('.poster-face-guide').style.width)>23,'crop guide follows the same face scale');
+    poster.dispatchEvent(new f.w.MouseEvent('click',{bubbles:true,clientX:5,clientY:56}));assert.equal(f.$('#contestant-face-x').value,'25','letterboxing does not change face coordinates');
+  }finally{f.clean();}
+});
 test('new admin: names render as text and reject/restore updates server state',async()=>{
   const f=await fixture('admin',{server:new LiveMockApi()});
   try{
@@ -255,13 +282,53 @@ test('new admin: names render as text and reject/restore updates server state',a
     await until(()=>f.$('[data-review="approve"]'),'restore offered');f.click('[data-review="approve"]');await until(()=>f.server.users[0].nicknameStatus==='active','restored');
   }finally{f.clean();}
 });
-test('new admin: prize gradient validation, round, full roster and manual winners',async()=>{
+test('new admin: continuous ranking slider and complete drawing workflow remain on homepage',async()=>{
   const f=await fixture('admin',{server:new LiveMockApi()});
   try{
-    await until(()=>!f.$('#lock-voting').disabled,'admin live');f.click('[data-tab="live"]');f.click('#new-raffle-prize');f.input('#raffle-prize-name','快乐大奖');f.input('#raffle-duration','30');f.input('#raffle-winner-count','1');f.input('#raffle-weights','10:1\n80:8');f.submit('#raffle-prize-form');assert.equal(f.$('#raffle-prize-error').hidden,false);assert.equal(f.server.live.prizes.length,0);
-    f.input('#raffle-weights','0:1\n40:3\n80:8');f.submit('#raffle-prize-form');await until(()=>f.server.live.prizes.length===1&&f.$('#raffle-prize-form').hidden,'prize saved');f.click('#raffle-start');f.click('#confirm-submit');await until(()=>f.$$('.raffle-player').length===2,'full players loaded');
-    assert.ok(f.$('#raffle-player-list').textContent.includes('170 m'),'raw progress not capped at100');const selected=f.$$('.raffle-player').find(row=>row.textContent.includes('热情的小猫')).querySelector('input');selected.checked=true;selected.dispatchEvent(new f.w.Event('change',{bubbles:true}));f.click('#save-raffle-selected');await until(()=>f.server.live.raffle.selectedUserIds.length===1&&!f.$('#raffle-finish').disabled,'manual saved');
-    f.click('#raffle-finish');f.click('#confirm-submit');await until(()=>f.$('#raffle-winners').textContent.includes('热情的小猫'),'winner rendered');assert.equal(f.server.live.raffle.status,'finished');assert.equal(f.$('#save-raffle-selected').disabled,true);
+    await until(()=>!f.$('#lock-voting').disabled,'admin live');
+    assert.equal(f.$('#panel-live').hidden,true);
+    assert.ok(f.$('#home-mentor').contains(f.$('#mentor-result-form')));
+    assert.ok(f.$('#home-finale').contains(f.$('#finale-play')));
+    f.click('[data-tab="live"]');f.click('#new-raffle-prize');f.input('#raffle-prize-name','快乐大奖');f.input('#raffle-duration','9');f.input('#raffle-winner-count','1');f.input('#raffle-ranking-bias','100');
+    assert.match(f.$('#raffle-ranking-bias-help').textContent,/前 1 名/);
+    f.submit('#raffle-prize-form');assert.equal(f.$('#raffle-prize-error').hidden,false);assert.equal(f.server.live.prizes.length,0);
+    f.input('#raffle-duration','30');f.input('#raffle-ranking-bias','62.5');f.submit('#raffle-prize-form');await until(()=>f.server.live.prizes.length===1&&f.$('#raffle-prize-form').hidden,'prize saved');
+    assert.equal(f.server.live.prizes[0].rankingBias,62.5);assert.equal(f.server.live.prizes[0].weights,undefined);
+    f.click('[data-tab="lineup"]');f.click('[data-scene-tab="raffle"]');assert.equal(f.$('#panel-live').hidden,true);assert.equal(f.$('#home-raffle').open,true);
+    f.click('#raffle-start');f.click('#confirm-submit');await until(()=>f.$$('.raffle-player').length===2,'full players loaded');
+    assert.ok(f.$('#home-raffle').contains(f.$('#raffle-player-search')));assert.ok(f.$('#home-raffle').contains(f.$('#raffle-finish')));
+    assert.ok(f.$('#raffle-player-list').textContent.includes('170 m'),'raw progress not capped at 100');
+    const selected=f.$$('.raffle-player').find(row=>row.textContent.includes('热情的小猫')).querySelector('input');selected.checked=true;selected.dispatchEvent(new f.w.Event('change',{bubbles:true}));
+    assert.equal(f.$('#save-and-finish-raffle').disabled,false);f.click('#save-and-finish-raffle');assert.match(f.$('#confirm-text').textContent,/保存当前勾选的 1 位/);f.click('#confirm-submit');
+    await until(()=>f.$('#raffle-winners').textContent.includes('热情的小猫'),'winner rendered');
+    assert.equal(f.server.live.raffle.status,'finished');assert.equal(f.$('#save-raffle-selected').disabled,true);
+    const draws=f.server.calls.filter(c=>c.body?.action==='raffle_finish');assert.equal(draws.length,1);assert.deepEqual(draws[0].body.userIds,['u_2']);
+    assert.equal(f.server.calls.filter(c=>c.body?.action==='raffle_select').length,0,'saving selections and drawing is atomic');
+  }finally{f.clean();}
+});
+test('new admin: legacy prizes switch to slider rules only when saved',async()=>{
+  const server=new LiveMockApi();server.live.prizes=[{id:'p_old',name:'旧奖种',description:'',duration:30,winnerCount:2,weights:[{minProgress:0,weight:1},{minProgress:20,weight:3}]}];
+  const f=await fixture('admin',{server});
+  try{
+    await until(()=>!f.$('#lock-voting').disabled,'admin live');f.click('[data-tab="live"]');f.click('#edit-raffle-prize');
+    assert.equal(f.$('#raffle-legacy-hint').hidden,false);assert.equal(f.$('#raffle-ranking-bias').value,'50');assert.equal(server.live.prizes[0].rankingBias,undefined);
+    f.input('#raffle-ranking-bias','0');assert.match(f.$('#raffle-ranking-bias-help').textContent,/机会相同/);f.submit('#raffle-prize-form');
+    await until(()=>server.live.prizes[0].rankingBias===0,'equal probability saved');assert.equal(server.live.prizes[0].weights,undefined);
+  }finally{f.clean();}
+});
+test('new admin: an old drawing confirmation cannot finish a replacement round',async()=>{
+  const server=new LiveMockApi();server.live.prizes=[{id:'p_1',name:'大奖',duration:30,winnerCount:1,rankingBias:100}];const f=await fixture('admin',{server});
+  try{
+    await until(()=>!f.$('#lock-voting').disabled,'admin live');f.click('#raffle-start');f.click('#confirm-submit');await until(()=>!f.$('#raffle-finish').disabled,'round ready');f.click('#raffle-finish');
+    server.live.raffle={...server.live.raffle,id:'r_replacement',roundId:'r_replacement'};server.updateControl();await pause(30);f.click('#confirm-submit');await pause(30);
+    assert.equal(server.calls.filter(c=>c.body?.action==='raffle_finish').length,0);assert.equal(server.live.raffle.status,'running');
+  }finally{f.clean();}
+});
+test('new admin: homepage publishes current actor without selecting lineup rows',async()=>{
+  const f=await fixture('admin',{server:new LiveMockApi()});
+  try{
+    await until(()=>!f.$('#publish-current').disabled,'admin live');f.click('#publish-current');await until(()=>f.server.contestants[0].published&&!f.$('#publish-current').disabled,'published');
+    assert.match(f.$('#publish-current').textContent,/隐藏/);f.click('#publish-current');await until(()=>!f.server.contestants[0].published,'hidden again');
   }finally{f.clean();}
 });
 test('new admin: finale settings survive stream refresh and transport follows selected mode',async()=>{
@@ -279,5 +346,40 @@ test('new admin: mentor reveal locks and publishes before switching scene',async
     await until(()=>!f.$('#lock-voting').disabled,'admin live');f.click('[data-tab="live"]');assert.equal(f.$('#mentor-result-select').value,'c_1');f.submit('#mentor-result-form');f.click('#confirm-submit');await until(()=>f.server.live.mode==='mentor_result','reveal');
     const actions=f.server.calls.filter(c=>c.body?.action).map(c=>c.body.action);assert.deepEqual(actions,['lock','publish','live_mode']);assert.equal(f.server.contestants[0].voting,'locked');assert.equal(f.server.contestants[0].published,true);
   }finally{f.clean();}
+});
+test('new admin: revealing an unopened mentor locks voting before publication',async()=>{
+  const server=new LiveMockApi();server.contestants[0].voting='pending';const f=await fixture('admin',{server});
+  try{
+    await until(()=>!f.$('#mentor-result-form button').disabled,'mentor controls ready');f.submit('#mentor-result-form');f.click('#confirm-submit');await until(()=>server.live.mode==='mentor_result','unopened mentor revealed');
+    const actions=server.calls.filter(c=>c.body?.action).map(c=>c.body.action);assert.deepEqual(actions,['lock','publish','live_mode']);assert.equal(server.contestants[0].voting,'locked');
+  }finally{f.clean();}
+});
+test('new admin: mentor confirmation uses current voting state after another admin reopens it',async()=>{
+  const server=new LiveMockApi();server.contestants[0].voting='locked';const f=await fixture('admin',{server});
+  try{
+    await until(()=>!f.$('#mentor-result-form button').disabled,'mentor controls ready');f.submit('#mentor-result-form');
+    server.contestants[0].voting='open';server.revision++;server.updateControl();await until(()=>!f.$('#lock-voting').disabled,'reopened state received');f.click('#confirm-submit');
+    await until(()=>server.live.mode==='mentor_result','reopened mentor revealed');assert.equal(server.calls.filter(c=>c.body?.action==='lock').length,1);assert.equal(server.contestants[0].voting,'locked');
+  }finally{f.clean();}
+});
+test('new admin: dirty manual choices survive running broadcasts and expire clearly when someone else draws',async()=>{
+  const server=new LiveMockApi();server.live.prizes=[{id:'p_1',name:'大奖',duration:30,winnerCount:1,rankingBias:100}];const f=await fixture('admin',{server});
+  try{
+    await until(()=>!f.$('#lock-voting').disabled,'admin live');f.click('#raffle-start');f.click('#confirm-submit');await until(()=>f.$$('.raffle-player').length===2,'players ready');
+    const cat=()=>f.$$('.raffle-player').find(row=>row.textContent.includes('热情的小猫')).querySelector('input');cat().checked=true;cat().dispatchEvent(new f.w.Event('change',{bubbles:true}));
+    server.live.raffle.selectedUserIds=['u_1'];server.revision++;server.updateControl();await pause(30);assert.equal(cat().checked,true,'live roster refresh keeps local draft');assert.match(f.$('#raffle-selection-hint').textContent,/另一位管理员/);
+    server.live.raffle.status='finished';server.live.raffle.winners=[server.roster[0]];server.revision++;server.updateControl();await until(()=>f.$('#raffle-selection-hint').textContent.includes('未保存的勾选没有生效'),'expired selection explained');
+    assert.equal(cat().checked,false);assert.equal(f.$$('.raffle-player input:checked').length,1);assert.equal(f.$('#save-and-finish-raffle').disabled,true);assert.match(f.$('#raffle-selected-count').textContent,/已指定 1 人/);
+  }finally{f.clean();}
+});
+test('new admin: homepage freezes the playhead and detects a stale screen without another broadcast',async()=>{
+  const server=new LiveMockApi();const f=await fixture('admin',{server});const originalNow=f.w.Date.now;
+  try{
+    await until(()=>!f.$('#lock-voting').disabled,'admin live');const stamp=Date.now();
+    server.live.mode='finale';Object.assign(server.live.finale,{playing:true,requestedPlaying:true,position:12,startedAt:stamp,screenSeenAt:stamp,clockSource:'screen',clockStale:false});server.revision++;server.updateControl();
+    await until(()=>f.$('#finale-playing-status').textContent==='正在播放','screen initially playing');
+    f.w.Date.now=()=>stamp+9000;await until(()=>f.$('#finale-playing-status').textContent==='大屏时钟暂时中断','screen timeout detected locally');assert.equal(f.$('#finale-time').textContent,'00:20');
+    f.w.Date.now=()=>stamp+30000;await pause(1100);assert.equal(f.$('#finale-time').textContent,'00:20');assert.match(f.$('#home-finale-status').textContent,/大屏时钟暂时中断/);
+  }finally{f.w.Date.now=originalNow;f.clean();}
 });
 test('new admin: no async errors',async()=>{await pause(30);assert.deepEqual(errors,[]);});

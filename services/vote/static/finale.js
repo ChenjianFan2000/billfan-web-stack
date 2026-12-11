@@ -6,7 +6,7 @@ const fallbackCues = {version:1,duration:183.856,bpm:141,beatOffset:0,cues:[],be
 export function loadFinaleCues() {
   if (!cuePromise) {
     const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),9000);
-    cuePromise = fetch('/assets/finale-cues.json?v=4', {cache:'force-cache',signal:controller.signal})
+    cuePromise = fetch('/assets/finale-cues.json?v=6', {cache:'force-cache',signal:controller.signal})
       .then(response => { if (!response.ok) throw new Error('节奏文件未就绪'); return response.json(); })
       .then(data => {if(data.version!==1||!Array.isArray(data.cues))throw new Error('节奏文件格式不正确');return data;})
       .catch(() => {cuePromise=null;return fallbackCues;})

@@ -5,3 +5,39 @@
 .projector-frame[data-scene="result"] .result-scene{background:radial-gradient(ellipse at 70% 65%,hsl(var(--egg-heat,44) 100% 65%),#ffcc53 50%,hsl(var(--egg-heat,44) 85% 58%))}
 
 .winner-grid.crowd .winner-card img{width:5cqh;height:5cqh}.winner-grid.crowd .winner-card p{display:none}.winner-grid.crowd .winner-card{padding:.35cqh .4cqw}.winner-grid.crowd .prize-parcel{width:1.9cqw;height:1.7cqw}.winner-grid.crowd .prize-parcel:after{font-size:1.9cqw}
+
+/* Give the complete portrait poster its own gallery space. */
+.performer-copy{left:7%;top:26%;width:46%}
+.performer-copy h1{font-size:6.4cqw}
+.poster-frame{right:7.5%;top:13%;height:78%;width:auto;aspect-ratio:2/3;transform:none;padding:.8cqh;border:.45cqh solid #fffcf0;border-radius:.5cqw;display:grid;grid-template-rows:minmax(0,1fr) 3cqh;gap:.3cqh;background:#fff9e9;box-shadow:.8cqw 1cqw 0 #a949251a,0 1cqw 3cqw #6b29182e}
+.poster-frame img{width:100%;height:100%;min-height:0;object-fit:contain;object-position:center;background:#f2e7d0}
+.poster-frame figcaption{padding:.4cqh .25cqw;align-items:center;font-size:.6cqw}
+.poster-frame figcaption span:last-child{font-size:1.2cqw}
+#screen-vote-status.is-open:before{content:"";width:.55cqw;height:.55cqw;border-radius:50%;background:#a82c1c;box-shadow:0 0 0 .25cqw #a82c1c15;animation:openChannelPulse 2.8s ease-in-out infinite}
+
+/* Egg stains are children of the clipped body, never scenery decorations. */
+.comic-face{height:auto;aspect-ratio:1}
+.comic-body .egg-environment{position:absolute;inset:0;z-index:2;overflow:hidden;border-radius:inherit}
+.body-splat.landed-egg{display:block;width:24%;height:18%;transform:rotate(var(--turn));opacity:.96;animation:bodyEggLand .38s cubic-bezier(.16,.8,.25,1.3) both;animation-delay:var(--delay)}
+.comic-performer.takes-hit{animation:mentorDodge .95s ease-in-out both,comicWobble 4s ease-in-out .95s infinite}
+
+/* A state change is animated once; periodic snapshots keep their existing nodes. */
+.scene.scene-enter:not(.finale-scene){animation:screenSceneIn .45s ease-out both}
+.actor-arriving .performer-copy{animation:performerCopyIn .65s cubic-bezier(.16,1,.3,1) both}
+.actor-arriving .poster-frame{animation:posterReveal .8s cubic-bezier(.16,1,.3,1) both}
+.swimmer.is-advancing .swimmer-label b{animation:progressPulse .42s ease-out}
+.raffle-timer.is-ending{color:#8e2c20}
+.countdown-tick{animation:countdownTick .35s ease-out}
+.winner-footer{font-size:1.05cqw;font-weight:700;color:#874c26}
+.confetti-piece{animation-iteration-count:1;animation-fill-mode:both}
+.finale-intro:not([hidden]) .finale-wait{animation:finaleBreath 3s ease-in-out infinite}
+@keyframes screenSceneIn{from{opacity:0;transform:translateY(.7cqh)}to{opacity:1;transform:none}}
+@keyframes performerCopyIn{from{opacity:0;transform:translateX(-2cqw)}to{opacity:1;transform:none}}
+@keyframes posterReveal{from{opacity:0;transform:translateY(3cqh) scale(.96)}to{opacity:1;transform:none}}
+@keyframes openChannelPulse{50%{box-shadow:0 0 0 .5cqw #a82c1c08}}
+@keyframes mentorDodge{0%,100%{transform:rotate(-2deg)}24%{transform:translateX(1.7cqw) rotate(12deg)}48%{transform:translateX(-.8cqw) rotate(-8deg)}67%{transform:translateY(.8cqh) rotate(6deg)}83%{transform:rotate(-4deg)}}
+@keyframes bodyEggLand{0%{opacity:0;transform:rotate(var(--turn)) scale(1.8)}30%{opacity:1;transform:rotate(var(--turn)) scale(.7)}70%{transform:rotate(var(--turn)) scale(1.13)}100%{opacity:.96;transform:rotate(var(--turn)) scale(1)}}
+@keyframes progressPulse{50%{color:#91321c;transform:scale(1.25)}}
+@keyframes countdownTick{from{transform:scale(1.2);opacity:.65}to{transform:scale(1);opacity:1}}
+@keyframes finaleBreath{50%{opacity:.65}}
+@media(prefers-reduced-motion:reduce){.scene.scene-enter,.actor-arriving .performer-copy,.actor-arriving .poster-frame,.comic-performer.takes-hit,.body-splat.landed-egg,.countdown-tick,.finale-wait{animation:none!important}.body-splat.landed-egg{opacity:.96}}

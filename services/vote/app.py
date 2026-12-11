@@ -642,8 +642,18 @@ def create_app(config: Config | None = None) -> FastAPI:
     async def finale_clock(payload: FinaleClockPayload, request: Request) -> dict[str, Any]:
         session_id, _ = administrator(request)
         current = runtime(request)
+        before = current.store.live.finale_view()
         result = current.store.live.report_clock(payload.model_dump(), session_id)
-        current.clock_pending = True
+        after = result["finale"]
+        if (before["playing"], before["requestedPlaying"], before.get("clockStale")) != (after["playing"], after["requestedPlaying"], after.get("clockStale")):
+            # Play, buffering, pause and end should reach phones immediately; regular
+            # playhead corrections continue through the bounded periodic broadcast.
+            event = {**current.store.live.envelope(), "finale": after}
+            current.hub.publish("finale_clock", event)
+            current.hub.publish("finale_clock", event, audience="admin")
+            current.clock_pending = False
+        else:
+            current.clock_pending = True
         return result
 
     @application.post("/api/admin/posters")
