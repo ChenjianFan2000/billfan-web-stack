@@ -16,7 +16,7 @@ from typing import Any
 from PIL import Image, UnidentifiedImageError
 
 from .core import DomainError
-from .live import POSTER_LIMIT, number, save_poster
+from .live import DEFAULT_EGG_THRESHOLDS, LEGACY_EGG_THRESHOLDS, POSTER_LIMIT, number, save_poster
 
 
 PACKS = {
@@ -53,6 +53,11 @@ def load_actor_pack(pack_id: Any) -> dict[str, Any]:
     actors = manifest.get("actors")
     if not isinstance(actors, list) or not 1 <= len(actors) <= 200:
         raise invalid("演员海报清单需包含 1 至 200 位演员。")
+    thresholds = manifest.get("defaultEggThresholds")
+    if thresholds is not None and (not isinstance(thresholds, list) or not 1 <= len(thresholds) <= 8 or
+            any(type(value) is not int or not 1 <= value <= 1000000 for value in thresholds) or
+            thresholds != sorted(set(thresholds))):
+        raise invalid("素材包鸡蛋梯度需为 1 至 8 个严格递增的正整数。")
     assets: dict[str, bytes] = {}
     digest = hashlib.sha256(raw)
 
@@ -94,8 +99,8 @@ def load_actor_pack(pack_id: Any) -> dict[str, Any]:
             raise invalid("素材包中演员姓名或别名重复，无法安全匹配。")
         used_names.update(names)
         variants = entry.get("eggVariants")
-        if not isinstance(variants, list) or len(variants) != 4:
-            raise invalid("每位演员需提供原貌、轻度、中度、重度四张鸡蛋状态图。")
+        if not isinstance(variants, list) or len(variants) not in {4, 6}:
+            raise invalid("每位演员需提供原有四张或完整六张鸡蛋状态图，按原貌至最高档依次排列。")
         face = entry.get("posterFace")
         if face is not None:
             if not isinstance(face, dict) or set(face) != {"x", "y", "scale"}:
@@ -110,7 +115,8 @@ def load_actor_pack(pack_id: Any) -> dict[str, Any]:
         })
     return {"id": pack_id, "showSlug": specification["showSlug"],
             "title": str(manifest.get("title", "决赛演员海报"))[:120],
-            "digest": digest.hexdigest(), "actors": clean_actors, "assets": assets}
+            "digest": digest.hexdigest(), "actors": clean_actors, "assets": assets,
+            "defaultEggThresholds": thresholds}
 
 
 def match_actor_pack(store, pack: dict[str, Any]) -> dict[str, Any]:
@@ -133,10 +139,18 @@ def match_actor_pack(store, pack: dict[str, Any]) -> dict[str, Any]:
         actors.append({"id": row["id"], "name": row["name"], "posterName": entry["name"],
                        "currentRole": row["role"], "targetRole": "mentor", "roleChanges": row["role"] != "mentor",
                        "rawVotes": row["raw_votes"], "adjustmentTotal": row["adjustment_total"],
-                       "variantCount": 4})
+                       "variantCount": len(entry["eggVariants"])})
+    before = list(store.live.config["eggThresholds"])
+    # Upgrade only the established defaults when explicitly importing this new
+    # six-image pack. Starting the service never changes saved thresholds.
+    upgrade = (before == list(LEGACY_EGG_THRESHOLDS) and
+               pack.get("defaultEggThresholds") == list(DEFAULT_EGG_THRESHOLDS) and
+               all(len(entry["eggVariants"]) == 6 for entry in pack["actors"]))
+    after = list(pack["defaultEggThresholds"]) if upgrade else before[:]
     return {"packId": pack["id"], "title": pack["title"], "showSlug": pack["showSlug"],
             "digest": pack["digest"], "revision": store.meta["revision"], "actors": actors,
             "actorCount": len(pack["actors"]), "matchedCount": len(actors), "ready": not issues,
+            "eggThresholds": {"before": before, "after": after, "changed": upgrade},
             "needsRoleMigration": any(actor["roleChanges"] for actor in actors), "issues": issues}
 
 
@@ -180,6 +194,12 @@ def apply_actor_pack(store, payload: dict[str, Any], pack: dict[str, Any] | None
         updates.append({"id": row["id"], "name": row["name"], "changed": old != new,
                         "before": old, "after": new, "rawVotesPreserved": row["raw_votes"],
                         "adjustmentTotalPreserved": row["adjustment_total"]})
+    thresholds = preview["eggThresholds"]
+    if thresholds["changed"]:
+        config = copy.deepcopy(store.live.config)
+        config["eggThresholds"] = thresholds["after"]
+        store.live.save_config(config)
     return {"packId": pack["id"], "showSlug": pack["showSlug"], "digest": pack["digest"],
             "migrateRoles": payload.get("migrateRoles", False), "actors": updates,
+            "eggThresholds": thresholds,
             "matchedCount": len(updates), "changedCount": sum(item["changed"] for item in updates)}

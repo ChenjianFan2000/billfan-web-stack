@@ -324,3 +324,22 @@ test('phone mentor results use the same published level, with original artwork b
     assert.equal($('#phone-result-name').textContent,'下一位导师');assert.equal($('.phone-egg-count').textContent,'—');assert.match($('.phone-result-image').src,/portrait.webp$/);
   }finally{f.close();}
 });
+
+test('phone six-image results cross 80 and 100 exactly and never expose an unpublished result',async()=>{
+  const state=mentorSnapshot();state.live.mode='mentor_result';state.live.resultContestantId=state.currentId;
+  state.live.eggThresholds=[10,30,60,80,100];
+  Object.assign(state.contestants[0],{published:false,votes:100,eggVariants:Array.from({length:6},(_,i)=>'/media/posters/extended-'+i+'.webp')});
+  const f=await fixture(state);try{
+    const $=selector=>f.w.document.querySelector(selector);
+    assert.match($('.phone-result-image').src,/extended-0.webp$/);
+    assert.equal($('.phone-egg-count').textContent,'—');
+    f.client.state.contestants[0].published=true;
+    for(const [count,level,label] of [[79,3,'全场蛋王'],[80,4,'蛋雨倾盆'],[99,4,'蛋雨倾盆'],[100,5,'蛋幕封神'],[1000,5,'蛋幕封神']]){
+      f.client.state.contestants[0].votes=count;f.mobile.render();
+      assert.equal($('.mentor-result-mobile').dataset.eggLevel,String(level));
+      assert.ok($('.phone-result-image').src.endsWith('extended-'+level+'.webp'));
+      assert.equal($('.phone-result-level').textContent,label);
+    }
+    assert.equal(f.client.voteCalls.length,0);
+  }finally{f.close();}
+});

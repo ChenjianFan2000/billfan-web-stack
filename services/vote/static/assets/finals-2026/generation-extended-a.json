@@ -1,0 +1,263 @@
+{
+  "schemaVersion": 1,
+  "tool": "image_gen.imagegen",
+  "mode": "built-in",
+  "description": "新增80/100票档：7位演员，每人两张独立编辑。",
+  "assets": [
+    {
+      "file": "che-yumeng-egg-4.webp",
+      "name": "车雨蒙",
+      "level": 4,
+      "threshold": 80,
+      "references": [
+        "che-yumeng.webp",
+        "che-yumeng-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. 请编辑这张竖版喜剧演出海报，为车雨蒙补充轻松、友好的综艺舞台鸡蛋游戏后效果。第1张是原海报，第2张是现有60票档，保持人物、衣服、姿势、构图、背景与海报上每一个中文字、所有英文及logo完全不变，保留完整竖幅边缘。新增80票档：头发顶端和发梢、两肩、上胸衣服的蛋花和蛋液比参考图更多更饱满，加入几片干净的小蛋壳。面部保持干净，最多只有脸颊边缘一两条细细的滴流。 双眼、鼻子和嘴巴始终清晰可见，不遮挡任何五官，也不在眼镜镜片上涂蛋液。允许一个很轻微的友好微笑。整体是欢乐的照片特效，用摄影质感的金黄蛋液与蛋白，所有变化集中在头发、肩膀和衣服；只有食品和蛋壳，无痛苦、无惊吓、无恐怖元素。绝不添加文字、数字、标签、新人物。底部姓名必须保留为“车雨蒙”。",
+      "tool": "image_gen.imagegen",
+      "generatedImage": "exec-270a615c-ca5a-4b7a-b356-34b76a676144.png",
+      "postProcessing": "WebP encoding only; no generated visual content changed.",
+      "reviewNote": "Gentler visual variant: both eyes and all facial features remain visible; tier increase is concentrated on hair, shoulders and clothing.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 280616,
+      "sha256": "b67d355401415eaab0d87f846227c7893d63acaa406d30b134d9ff00a7d9d600"
+    },
+    {
+      "file": "che-yumeng-egg-5.webp",
+      "name": "车雨蒙",
+      "level": 5,
+      "threshold": 100,
+      "references": [
+        "che-yumeng.webp",
+        "che-yumeng-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. 请编辑这张竖版喜剧演出海报，为车雨蒙补充轻松、友好的综艺舞台鸡蛋游戏后效果。第1张是原海报，第2张是现有60票档，保持人物、衣服、姿势、构图、背景与海报上每一个中文字、所有英文及logo完全不变，保留完整竖幅边缘。新增100票档：最高喜剧档，让厚实的亮黄色蛋黄和透明蛋白大量堆在头顶、头发外轮廓、两肩和胸前衣服上，几颗完整蛋黄在肩膀和头顶像小装饰，更多弯曲的滴流从发梢和衣袖垂下，几片小蛋壳点缀。明显比80票档身上的蛋花更丰富。面部必须保持干净、完整可见。 双眼、鼻子和嘴巴始终清晰可见，不遮挡任何五官，也不在眼镜镜片上涂蛋液。允许一个很轻微的友好微笑。整体是欢乐的照片特效，用摄影质感的金黄蛋液与蛋白，所有变化集中在头发、肩膀和衣服；只有食品和蛋壳，无痛苦、无惊吓、无恐怖元素。绝不添加文字、数字、标签、新人物。底部姓名必须保留为“车雨蒙”。",
+      "tool": "image_gen.imagegen",
+      "generatedImage": "exec-d7bd0a39-f285-4ca3-8916-f0aead79db00.png",
+      "postProcessing": "WebP encoding only; no generated visual content changed.",
+      "reviewNote": "Gentler visual variant: both eyes and all facial features remain visible; tier increase is concentrated on hair, shoulders and clothing.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 295058,
+      "sha256": "dfe19afad5c00e5818cfec6192f1b9c502da4aedc8212c35f078772248ee239f"
+    },
+    {
+      "file": "cy-egg-4.webp",
+      "name": "CY",
+      "level": 4,
+      "threshold": 80,
+      "references": [
+        "cy.webp",
+        "cy-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: full vertical comedy event poster for production web, portrait original aspect ratio. Input 1 is the ORIGINAL poster and the edit target. Input 2 is the existing 60-vote heavy egg state, a style and coverage reference. Preserve the EXACT original poster composition, all text and logos, background, full edges, clothing, pose, accessories, hands and identity. Change ONLY the playful egg aftermath on the pictured subject. Render glossy golden yellow egg yolk with translucent and creamy egg white, integrated with existing photographic lighting. Keep every Chinese word, every name and logo and English DANKOU COMEDY unchanged and readable. No new writing, no numbers, no labels, no additional people. This is friendly staged comedy with no injury, fear or distress. Subject: the same long black-haired performer with bangs in a light grey hood; keep the exact hood and hair silhouette. Name printed at bottom: CY. NEW 80-vote tier, clearly messier than reference 2: dense egg splashes from the top of the head to both shoulders and upper chest, several cracked eggshell pieces on top and shoulders, thick golden yolk streams covering roughly HALF the face including forehead and one cheek. Some face including one eye remains recognizable. A slight amused squint is allowed; preserve identity and anatomy. Do not cover surrounding poster text.",
+      "tool": "image_gen.imagegen",
+      "generatedImage": "exec-a8d06430-b71d-4ba1-8422-18dcd0a61b94.png",
+      "postProcessing": "WebP encoding only; no generated visual content changed.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 332202,
+      "sha256": "d7940ee5a921fc4839cc690853ca8889c7f6c395159b369e556deb278f97b92d"
+    },
+    {
+      "file": "cy-egg-5.webp",
+      "name": "CY",
+      "level": 5,
+      "threshold": 100,
+      "references": [
+        "cy.webp",
+        "cy-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: full vertical comedy event poster for production web, portrait original aspect ratio. Input 1 is the ORIGINAL poster and the edit target. Input 2 is the existing 60-vote heavy egg state, a style and coverage reference. Preserve the EXACT original poster composition, all text and logos, background, full edges, clothing, pose, accessories, hands and identity. Change ONLY the playful egg aftermath on the pictured subject. Render glossy golden yellow egg yolk with translucent and creamy egg white, integrated with existing photographic lighting. Keep every Chinese word, every name and logo and English DANKOU COMEDY unchanged and readable. No new writing, no numbers, no labels, no additional people. This is friendly staged comedy with no injury, fear or distress. Subject: the same long black-haired performer with bangs in a light grey hood; keep the exact hood and hair silhouette. Name printed at bottom: CY. NEW 100-vote MAXIMUM tier, dramatically messier than reference 2: an exaggerated broad yellow-and-white egg splat sits across and completely obscures the face from view, with glossy long drips trailing off the cheeks and chin, like the punchline of a friendly slapstick stage routine. Preserve the original head silhouette, hair/ears, body and pose. Much more egg liquid all over top, shoulders and chest, and several eggshell pieces perched on top. Surrounding poster graphics and ALL text remain clean and unchanged.",
+      "tool": "image_gen.imagegen",
+      "generatedImage": "exec-bb923cde-9cf6-4155-a746-369e0a9d5007.png",
+      "postProcessing": "WebP encoding only; no generated visual content changed.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 357064,
+      "sha256": "cf055d16be6c2f954354749906ce16c907be1c3c0364e9e14595e41bf6cdad79"
+    },
+    {
+      "file": "li-pengfei-egg-4.webp",
+      "name": "李鹏飞",
+      "level": 4,
+      "threshold": 80,
+      "references": [
+        "li-pengfei.webp",
+        "li-pengfei-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: full vertical comedy event poster for production web, portrait original aspect ratio. Input 1 is the ORIGINAL poster and the edit target. Input 2 is the existing 60-vote heavy egg state, a style and coverage reference. Preserve the EXACT original poster composition, all text and logos, background, full edges, clothing, pose, accessories, hands and identity. Change ONLY the playful egg aftermath on the pictured subject. Render glossy golden yellow egg yolk with translucent and creamy egg white, integrated with existing photographic lighting. Keep every Chinese word, every name and logo and English DANKOU COMEDY unchanged and readable. No new writing, no numbers, no labels, no additional people. This is friendly staged comedy with no injury, fear or distress. Subject: the same curly-haired performer with glasses and plaid shirt, original head tilt and slightly aloof expression, exact plaid pattern and body position. Name printed at bottom: 李鹏飞. NEW 80-vote tier, clearly messier than reference 2: dense egg splashes from the top of the head to both shoulders and upper chest, several cracked eggshell pieces on top and shoulders, thick golden yolk streams covering roughly HALF the face including forehead and one cheek. Some face including one eye remains recognizable. A slight amused squint is allowed; preserve identity and anatomy. Do not cover surrounding poster text.",
+      "tool": "image_gen.imagegen",
+      "generatedImage": "exec-ffb01e5a-a7cb-4c10-9a09-f1015e2140b5.png",
+      "postProcessing": "WebP encoding only; no generated visual content changed.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 317242,
+      "sha256": "6d38ab6dd537ecd1924ea863f11c35da354bd19dd499503b8a194100bcef769b"
+    },
+    {
+      "file": "li-pengfei-egg-5.webp",
+      "name": "李鹏飞",
+      "level": 5,
+      "threshold": 100,
+      "references": [
+        "li-pengfei.webp",
+        "li-pengfei-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. 请编辑这张竖版喜剧演出海报，为李鹏飞补充轻松、友好的综艺舞台鸡蛋游戏后效果。第1张是原海报，第2张是现有60票档，保持人物、衣服、姿势、构图、背景与海报上每一个中文字、所有英文及logo完全不变，保留完整竖幅边缘。新增100票档：最高喜剧档，让厚实的亮黄色蛋黄和透明蛋白大量堆在头顶、头发外轮廓、两肩和胸前衣服上，几颗完整蛋黄在肩膀和头顶像小装饰，更多弯曲的滴流从发梢和衣袖垂下，几片小蛋壳点缀。明显比80票档身上的蛋花更丰富。面部必须保持干净、完整可见。 双眼、鼻子和嘴巴始终清晰可见，不遮挡任何五官，也不在眼镜镜片上涂蛋液。允许一个很轻微的友好微笑。整体是欢乐的照片特效，用摄影质感的金黄蛋液与蛋白，所有变化集中在头发、肩膀和衣服；只有食品和蛋壳，无痛苦、无惊吓、无恐怖元素。绝不添加文字、数字、标签、新人物。底部姓名必须保留为“李鹏飞”。",
+      "tool": "image_gen.imagegen",
+      "generatedImage": "exec-9bb0d459-43c9-4986-9516-928e838d6254.png",
+      "postProcessing": "WebP encoding only; no generated visual content changed.",
+      "reviewNote": "Gentler visual variant: both eyes and all facial features remain visible; tier increase is concentrated on hair, shoulders and clothing.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 306312,
+      "sha256": "5acf14c653f92ea26e1735d43380458f5c854d252371beb61677c6b50f50681e"
+    },
+    {
+      "file": "shui-mu-egg-4.webp",
+      "name": "水母",
+      "level": 4,
+      "threshold": 80,
+      "references": [
+        "shui-mu.webp",
+        "shui-mu-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: full vertical comedy event poster for production web, portrait original aspect ratio. Input 1 is the ORIGINAL poster and the edit target. Input 2 is the existing 60-vote heavy egg state, a style and coverage reference. Preserve the EXACT original poster composition, all text and logos, background, full edges, clothing, pose, accessories, hands and identity. Change ONLY the playful egg aftermath on the pictured subject. Render glossy golden yellow egg yolk with translucent and creamy egg white, integrated with existing photographic lighting. Keep every Chinese word, every name and logo and English DANKOU COMEDY unchanged and readable. No new writing, no numbers, no labels, no additional people. This is friendly staged comedy with no injury, fear or distress. Subject: the same PINK JELLYFISH MASCOT with a round fabric-textured bell, two black oval eyes, drawn dark-red smile and three pale hanging tentacles. Preserve this mascot exactly, do not humanize or add human limbs. Name printed at bottom: 水母. NEW 80-vote tier, more covered than reference 2: thick glossy golden yolk and white across the top and approximately HALF the mascot's round pink face, covering one black oval eye and one side of the drawn smile. Keep the second oval eye and some smiling mouth visible, with more flowing drips over the lower body and the three tentacles. Several eggshell pieces on top. Preserve round mascot silhouette and visible tentacle shapes. Do not cover surrounding poster text.",
+      "tool": "image_gen.imagegen",
+      "generatedImage": "exec-e5537ecd-d250-40ad-b084-a1d40fe38e17.png",
+      "postProcessing": "WebP encoding only; no generated visual content changed.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 274054,
+      "sha256": "2a3c320dc90bab882fe54cd2dffd2edf7519a4e207d50473da36ac90950185aa"
+    },
+    {
+      "file": "shui-mu-egg-5.webp",
+      "name": "水母",
+      "level": 5,
+      "threshold": 100,
+      "references": [
+        "shui-mu.webp",
+        "shui-mu-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: full vertical comedy event poster for production web, portrait original aspect ratio. Input 1 is the ORIGINAL poster and the edit target. Input 2 is the existing 60-vote heavy egg state, a style and coverage reference. Preserve the EXACT original poster composition, all text and logos, background, full edges, clothing, pose, accessories, hands and identity. Change ONLY the playful egg aftermath on the pictured subject. Render glossy golden yellow egg yolk with translucent and creamy egg white, integrated with existing photographic lighting. Keep every Chinese word, every name and logo and English DANKOU COMEDY unchanged and readable. No new writing, no numbers, no labels, no additional people. This is friendly staged comedy with no injury, fear or distress. Subject: the same PINK JELLYFISH MASCOT with a round fabric-textured bell, two black oval eyes, drawn dark-red smile and three pale hanging tentacles. Preserve this mascot exactly, do not humanize or add human limbs. Name printed at bottom: 水母. NEW 100-vote MAXIMUM tier, dramatically more covered than reference 2: a broad dense irregular yellow-and-white egg splat completely obscures BOTH black oval eyes and the drawn mouth in the middle of the pink jellyfish mascot's round body, hiding the whole cartoon face under glossy yolk and white. Keep the round outer pink silhouette and its three pale hanging tentacles recognizable; heavy drips hang from the bottom and flow over the tentacles, with eggshell halves on the top and sides. Harmless fun with a fabric mascot, not a living animal. All surrounding poster graphics, words and the bottom name 水母 remain clean and unchanged.",
+      "tool": "image_gen.imagegen",
+      "generatedImage": "exec-3c85b783-ee43-4784-9fbe-d2d023d8eef6.png",
+      "postProcessing": "WebP encoding only; no generated visual content changed.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 264952,
+      "sha256": "465e422b5b15c90b02d6edb6c89944c77a469465a69beb93c3a63b2144a5e827"
+    },
+    {
+      "file": "yin-siyuan-egg-4.webp",
+      "name": "尹思源",
+      "level": 4,
+      "threshold": 80,
+      "references": [
+        "yin-siyuan.webp",
+        "yin-siyuan-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: full vertical comedy event poster for production web, portrait original aspect ratio. Input 1 is the ORIGINAL poster and the edit target. Input 2 is the existing 60-vote heavy egg state, a style and coverage reference. Preserve the EXACT original poster composition, all text and logos, background, full edges, clothing, pose, accessories, hands and identity. Change ONLY the playful egg aftermath on the performer. Render realistic glossy golden yellow raw egg yolk with translucent and creamy egg white, integrated with existing photographic lighting. Keep every Chinese word, every name and logo and English DANKOU COMEDY unchanged and readable. No new writing, no numbers, no labels, no additional people, no injury, no blood. Subject: the same short-haired male comedian in white graphic T-shirt holding a microphone. Name printed at bottom: 尹思源. Create the NEW 80-vote tier, clearly messier than reference 2: dense egg splashes from hair to both shoulders and upper chest, several cracked eggshell pieces on top and shoulders, thick golden yolk streams covering roughly HALF the face including forehead and one cheek and part of the glasses if present. Some face including one eye and mouth remains recognizable. A subtle amused squint or resigned comedic smile is allowed, without changing identity. Do not cover surrounding poster text.",
+      "tool": "image_gen.imagegen",
+      "generatedImage": "exec-dfba3606-95b9-4d38-8f5d-b512413b54c0.png",
+      "postProcessing": "WebP encoding only; no generated visual content changed.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 283436,
+      "sha256": "edfaef40259746c3f2901bdb112d74c51b388e5327432babdaaf1a6dbe1f9e5e"
+    },
+    {
+      "file": "yin-siyuan-egg-5.webp",
+      "name": "尹思源",
+      "level": 5,
+      "threshold": 100,
+      "references": [
+        "yin-siyuan.webp",
+        "yin-siyuan-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: full vertical comedy event poster for production web, portrait original aspect ratio. Input 1 is the ORIGINAL poster and the edit target. Input 2 is the existing 60-vote heavy egg state, a style and coverage reference. Preserve the EXACT original poster composition, all text and logos, background, full edges, clothing, pose, accessories, hands and identity. Change ONLY the playful egg aftermath on the pictured subject. Render glossy golden yellow egg yolk with translucent and creamy egg white, integrated with existing photographic lighting. Keep every Chinese word, every name and logo and English DANKOU COMEDY unchanged and readable. No new writing, no numbers, no labels, no additional people. This is friendly staged comedy with no injury, fear or distress. Subject: the same short-haired male comedian in white graphic T-shirt holding a microphone. Name printed at bottom: 尹思源. NEW 100-vote MAXIMUM tier, dramatically messier than reference 2: an exaggerated broad yellow-and-white egg splat sits across and completely obscures the face from view, with glossy long drips trailing off the cheeks and chin, like the punchline of a friendly slapstick stage routine. Preserve the original head silhouette, hair/ears, body and pose. Much more egg liquid all over top, shoulders and chest, and several eggshell pieces perched on top. Surrounding poster graphics and ALL text remain clean and unchanged.",
+      "tool": "image_gen.imagegen",
+      "generatedImage": "exec-6744d73e-4da6-431b-8184-735f5a711dc6.png",
+      "postProcessing": "WebP encoding only; no generated visual content changed.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 289654,
+      "sha256": "7662a781e918d79b39b63b99476b94c6675842b2134e8554f21f2ebade5bb854"
+    },
+    {
+      "file": "zhang-wei-egg-4.webp",
+      "name": "张玮",
+      "level": 4,
+      "threshold": 80,
+      "references": [
+        "zhang-wei.webp",
+        "zhang-wei-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: full vertical comedy event poster for production web, portrait original aspect ratio. Input 1 is the ORIGINAL poster and the edit target. Input 2 is the existing 60-vote heavy egg state, a style and coverage reference. Preserve the EXACT original poster composition, all text and logos, background, full edges, clothing, pose, accessories, hands and identity. Change ONLY the playful egg aftermath on the pictured subject. Render glossy golden yellow egg yolk with translucent and creamy egg white, integrated with existing photographic lighting. Keep every Chinese word, every name and logo and English DANKOU COMEDY unchanged and readable. No new writing, no numbers, no labels, no additional people. This is friendly staged comedy with no injury, fear or distress. Subject: the same orange tabby CAT with distinct upright ears, natural cat anatomy, seated pose and tabby markings. This is a cat comedy mascot photograph. Do not turn the cat into a human or add human hands or clothing. Name printed at bottom: 张玮. NEW 80-vote tier, clearly messier than reference 2: dense egg splashes from the top of the head to both shoulders and upper chest, several cracked eggshell pieces on top and shoulders, thick golden yolk streams covering roughly HALF the face including forehead and one cheek. Some face including one eye remains recognizable. A slight amused squint is allowed; preserve identity and anatomy. Do not cover surrounding poster text.",
+      "tool": "image_gen.imagegen",
+      "generatedImage": "exec-2c452278-01ae-416c-8f3b-d75e8ba779ea.png",
+      "postProcessing": "WebP encoding only; no generated visual content changed.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 305012,
+      "sha256": "01e8e01f97d9d228246837f4dc0e634f6e6b3c32dfdf90cae1cdfa0711d1d1ba"
+    },
+    {
+      "file": "zhang-wei-egg-5.webp",
+      "name": "张玮",
+      "level": 5,
+      "threshold": 100,
+      "references": [
+        "zhang-wei.webp",
+        "zhang-wei-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: full vertical comedy event poster for production web, portrait original aspect ratio. Input 1 is the ORIGINAL poster and the edit target. Input 2 is the existing 60-vote heavy egg state, a style and coverage reference. Preserve the EXACT original poster composition, all text and logos, background, full edges, clothing, pose, accessories, hands and identity. Change ONLY the playful egg aftermath on the pictured subject. Render glossy golden yellow egg yolk with translucent and creamy egg white, integrated with existing photographic lighting. Keep every Chinese word, every name and logo and English DANKOU COMEDY unchanged and readable. No new writing, no numbers, no labels, no additional people. This is friendly staged comedy with no injury, fear or distress. Subject: the same orange tabby CAT with distinct upright ears, natural cat anatomy, seated pose and tabby markings. This is a cat comedy mascot photograph. Do not turn the cat into a human or add human hands or clothing. Name printed at bottom: 张玮. NEW 100-vote MAXIMUM tier, dramatically messier than reference 2: an exaggerated broad yellow-and-white egg splat sits across and completely obscures the face from view, with glossy long drips trailing off the cheeks and chin, like the punchline of a friendly slapstick stage routine. Preserve the original head silhouette, hair/ears, body and pose. Much more egg liquid all over top, shoulders and chest, and several eggshell pieces perched on top. Surrounding poster graphics and ALL text remain clean and unchanged.",
+      "tool": "image_gen.imagegen",
+      "generatedImage": "exec-6792275d-1aa7-4a2f-bc1b-193819d19343.png",
+      "postProcessing": "WebP encoding only; no generated visual content changed.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 293648,
+      "sha256": "5aa507b4b04ce96b2874dddd60bcff43411346a5f7b702b44b8009d5cac2a456"
+    },
+    {
+      "file": "zhang-xiyao-egg-4.webp",
+      "name": "张熙尧",
+      "level": 4,
+      "threshold": 80,
+      "references": [
+        "zhang-xiyao.webp",
+        "zhang-xiyao-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: full vertical comedy event poster for production web, portrait original aspect ratio. Input 1 is the ORIGINAL poster and the edit target. Input 2 is the existing 60-vote heavy egg state, a style and coverage reference. Preserve the EXACT original poster composition, all text and logos, background, full edges, clothing, pose, accessories, hands and identity. Change ONLY the playful egg aftermath on the performer. Render realistic glossy golden yellow raw egg yolk with translucent and creamy egg white, integrated with existing photographic lighting. Keep every Chinese word, every name and logo and English DANKOU COMEDY unchanged and readable. No new writing, no numbers, no labels, no additional people, no injury, no blood. Subject: the same woman with glasses, white shirt and handheld microphone; preserve the foreground audience head unchanged. Name printed at bottom: 张熙尧. Create the NEW 80-vote tier, clearly messier than reference 2: dense egg splashes from hair to both shoulders and upper chest, several cracked eggshell pieces on top and shoulders, thick golden yolk streams covering roughly HALF the face including forehead and one cheek and part of the glasses if present. Some face including one eye and mouth remains recognizable. A subtle amused squint or resigned comedic smile is allowed, without changing identity. Do not cover surrounding poster text.",
+      "tool": "image_gen.imagegen",
+      "generatedImage": "exec-cb47e757-2427-40fd-9e7a-c49a920d368b.png",
+      "postProcessing": "WebP encoding only; no generated visual content changed.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 259314,
+      "sha256": "fc28b793010ad91168e0630af4d76c8f77265dc62f0456e6017a68d32ce5afdc"
+    },
+    {
+      "file": "zhang-xiyao-egg-5.webp",
+      "name": "张熙尧",
+      "level": 5,
+      "threshold": 100,
+      "references": [
+        "zhang-xiyao.webp",
+        "zhang-xiyao-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: full vertical comedy event poster for production web, portrait original aspect ratio. Input 1 is the ORIGINAL poster and the edit target. Input 2 is the existing 60-vote heavy egg state, a style and coverage reference. Preserve the EXACT original poster composition, all text and logos, background, full edges, clothing, pose, accessories, hands and identity. Change ONLY the playful egg aftermath on the performer. Render realistic glossy golden yellow raw egg yolk with translucent and creamy egg white, integrated with existing photographic lighting. Keep every Chinese word, every name and logo and English DANKOU COMEDY unchanged and readable. No new writing, no numbers, no labels, no additional people, no injury, no blood. Subject: the same woman with glasses, white shirt and handheld microphone; preserve the foreground audience head unchanged. Name printed at bottom: 张熙尧. Create the NEW 100-vote MAXIMUM tier, dramatically messier than reference 2: the entire face completely hidden beneath a thick opaque irregular mask of glossy golden yolk and creamy egg white; every facial feature including eyes, nose and mouth concealed by actual flowing egg material. Dense shell fragments perched at top and shoulders, heavy long drips across hair, neck, both shoulders and chest, but keep recognizable original head silhouette, body, clothes, pose, accessories and all surrounding poster text. Playful harmless comedy, no expression of pain.",
+      "tool": "image_gen.imagegen",
+      "generatedImage": "exec-b6d600d0-003a-4f5d-b604-da3ebafd6ab7.png",
+      "postProcessing": "WebP encoding only; no generated visual content changed.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 269198,
+      "sha256": "c00ce05d92e9e256f849eea6a76f5d67b9af9cc5cfa6f5e47e1d165e075ad36c"
+    }
+  ]
+}

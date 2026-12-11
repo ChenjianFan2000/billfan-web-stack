@@ -404,11 +404,35 @@ test('admin previews all artwork levels locally without changing votes, publicat
   }finally{f.clean();}
 });
 
+test('admin previews six tiers locally and preserves legacy boundaries when switching artwork',async()=>{
+  const server=new LiveMockApi();server.live.eggThresholds=[10,30,60,80,100];
+  server.contestants[0].eggVariants=Array.from({length:6},(_,i)=>'/media/posters/extended-'+i+'.webp');
+  Object.assign(server.contestants[1],{role:'mentor',eggVariants:Array.from({length:4},(_,i)=>'/media/posters/legacy-'+i+'.webp')});
+  const f=await fixture('admin',{server});try{
+    await until(()=>!f.$('#lock-voting').disabled,'admin live');
+    const before=server.calls.filter(c=>c.method==='POST').length;
+    f.click('[data-tab="live"]');
+    assert.equal(f.$$('.egg-variant-card').length,6);
+    for(const [level,count] of [[4,80],[5,100]]){
+      f.click('.egg-variant-card[data-egg-level="'+level+'"]');
+      assert.equal(f.$('#egg-preview-amount').textContent,String(count));
+      assert.ok(f.$('#egg-preview-image').src.endsWith('extended-'+level+'.webp'));
+    }
+    f.$('#egg-preview-select').value=server.contestants[1].id;f.$('#egg-preview-select').dispatchEvent(new f.w.Event('change',{bubbles:true}));
+    assert.equal(f.$$('.egg-variant-card').length,4);
+    assert.equal(f.$('#egg-preview-amount').textContent,'0');
+    f.click('.egg-variant-card[data-egg-level="3"]');
+    assert.equal(f.$('#egg-preview-amount').textContent,'60');
+    assert.match(f.$('#egg-preview-image').src,/legacy-3.webp$/);
+    assert.equal(server.calls.filter(c=>c.method==='POST').length,before);
+  }finally{f.clean();}
+});
+
 class PackMockApi extends LiveMockApi{
   constructor(){super();this.showSlug='show-e13d592d';this.activeSlug=this.showSlug;this.shows.push({slug:this.showSlug,title:'旦口喜剧大赛决赛',url:'/s/'+this.showSlug});}
   async fetch(input,options={}){
     const url=new URL(String(input),ORIGIN);
-    if(url.pathname==='/api/admin/actor-packs/finals-2026')return this.json({packId:'finals-2026',title:'决赛海报',showSlug:this.showSlug,digest:'fixture',revision:this.revision,ready:true,actorCount:3,matchedCount:3,needsRoleMigration:true,issues:[],actors:this.contestants.map(c=>({id:c.id,name:c.name,roleChanges:c.role!=='mentor',variantCount:4}))});
+    if(url.pathname==='/api/admin/actor-packs/finals-2026')return this.json({packId:'finals-2026',title:'决赛海报',showSlug:this.showSlug,digest:'fixture',revision:this.revision,ready:true,actorCount:3,matchedCount:3,needsRoleMigration:true,issues:[],eggThresholds:{before:[10,30,60],after:[10,30,60,80,100],changed:true},actors:this.contestants.map(c=>({id:c.id,name:c.name,roleChanges:c.role!=='mentor',variantCount:6}))});
     return super.fetch(input,options);
   }
   action(body){
@@ -424,6 +448,8 @@ test('finals pack requires successful current preflight and confirms one atomic 
     f.click('#inspect-actor-pack');await until(()=>!f.$('#apply-actor-pack').disabled,'preflight ready');
     assert.equal(f.$$('.actor-pack-match').length,3);f.click('#apply-actor-pack');
     assert.equal(f.$('#confirm-dialog').hidden,false);
+    assert.match(f.$('#actor-pack-status').textContent,/10 \/ 30 \/ 60 \/ 80 \/ 100/);
+    assert.match(f.$('#confirm-dialog').textContent,/10 \/ 30 \/ 60 \/ 80 \/ 100/);
     server.revision++;server.updateControl();await until(()=>f.$('#apply-actor-pack').disabled,'preflight invalidated');f.click('#confirm-submit');await pause(15);
     assert.equal(server.calls.filter(c=>c.body?.action==='apply_actor_pack').length,0,'stale review cannot import');
     f.click('#inspect-actor-pack');await until(()=>!f.$('#apply-actor-pack').disabled,'fresh preflight');

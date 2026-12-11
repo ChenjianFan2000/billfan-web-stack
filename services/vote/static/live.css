@@ -97,3 +97,6 @@
 .phone-result-note{font-size:11px;color:#a26b46;margin:11px 0 0}
 .mentor-result-mobile[data-egg-level="3"]{background:radial-gradient(ellipse at 50% 30%,#ffc755,#ffe8b3 70%)}
 @media(min-width:640px){.mentor-result-mobile{padding:32px}.phone-result-art{width:300px}.phone-result-art img{max-height:470px}}
+
+.mentor-result-mobile[data-egg-level="4"]{background:radial-gradient(ellipse at 50% 30%,#ffb747,#ffe0a2 70%)}
+.mentor-result-mobile[data-egg-level="5"]{background:radial-gradient(ellipse at 50% 30%,#ffa436,#ffd58c 70%)}

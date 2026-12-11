@@ -638,7 +638,7 @@ def create_app(config: Config | None = None) -> FastAPI:
                     raise DomainError(409, "actor_pack_match_failed", "海报与本场演员未能逐一匹配，未修改任何演员。", issues=preview["issues"])
                 if preview["needsRoleMigration"] and payload.get("migrateRoles") is not True:
                     raise DomainError(409, "role_migration_required", "请明确确认将本包演员转为导师，原有票数和历史记录会完整保留。")
-                # Decoding up to 52 images must not pause the live event loop or hold a DB lock.
+                # Decoding the complete artwork pack must not pause the live event loop or hold a DB lock.
                 prepared_pack = await run_in_threadpool(materialize_actor_pack, pack, registry(request).poster_directory)
         result, effects = current.store.admin_action(session_id, payload, prepared_pack=prepared_pack)
         if "profileUserId" in effects:

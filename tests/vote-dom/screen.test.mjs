@@ -95,6 +95,24 @@ test('mentor result uses its complete level artwork, protects hidden counts and 
   }finally{h.close();}
 });
 
+test('projector six-image results select the new 80 and 100 tiers at the exact published counts',async()=>{
+  const h=await harness();try{
+    const $=s=>h.w.document.querySelector(s);
+    Object.assign(h.client.state.contestants[0],{eggVariants:Array.from({length:6},(_,i)=>'/media/posters/extended-'+i+'.webp'),published:false,votes:100});
+    h.changeLive({mode:'mentor_result',resultContestantId:'c1',eggThresholds:[10,30,60,80,100]});
+    assert.match($('#result-art-image').src,/extended-0.webp$/);assert.equal($('#egg-count').textContent,'—');
+    h.client.state.contestants[0].published=true;
+    for(const [count,level,label] of [[79,3,'全场蛋王'],[80,4,'蛋雨倾盆'],[99,4,'蛋雨倾盆'],[100,5,'蛋幕封神'],[500,5,'蛋幕封神']]){
+      h.client.state.contestants[0].votes=count;h.changeLive({});
+      assert.ok($('#result-art-image').src.endsWith('extended-'+level+'.webp'));
+      assert.equal($('#result-level-badge').textContent,label);
+      assert.equal($('#egg-count').textContent,String(count));
+      assert.equal($('#comic-performer').hidden,true);
+    }
+    assert.deepEqual(h.errors,[]);
+  }finally{h.close();}
+});
+
 test('an independent portrait keeps the complete subject and falls back to the configured poster crop',async()=>{
   const h=await harness();try{
     const $=s=>h.w.document.querySelector(s);

@@ -1,7 +1,7 @@
 import {$,$$,node,button,toast,dateText,errorMessage,openModal,closeModal} from './ui.js?v=9';
 import {initAdminAwards} from './admin-awards.js?v=10';
 import {finaleTime} from './finale.js?v=9';
-import {EGG_LEVELS, eggRanges, hasEggArtwork, applyEggArtwork} from './egg-art.js?v=9';
+import {EGG_LEVELS, DEFAULT_EGG_THRESHOLDS, eggRanges, eggArtworkCount, hasEggArtwork, applyEggArtwork} from './egg-art.js?v=11';
 
 const MODE_NAMES={vote:'投票 / 导师砸蛋',standby:'全场待机',opening:'片头曲循环',mentor_result:'导师鸡蛋揭晓',raffle:'小旦口游泳抽奖',awards:'颁奖典礼',finale:'片尾曲星空'};
 const NICK_NAMES={active:'可展示',approved:'已通过',pending:'待审核',rejected:'已退回',unset:'未设置',legacy:'需更新格式'};
@@ -109,7 +109,7 @@ export function initAdminLive(client,{act,confirm}){
       if(mentors.some(c=>c.id===client.state.currentId))select.value=client.state.currentId;
       else if(mentors.some(c=>c.id===previous))select.value=previous;
     }
-    if(!$('#egg-threshold-form').dataset.dirty)$('#egg-thresholds').value=(live().eggThresholds||[10,30,60]).join(',');
+    if(!$('#egg-threshold-form').dataset.dirty)$('#egg-thresholds').value=(live().eggThresholds||DEFAULT_EGG_THRESHOLDS).join(',');
     renderEggPreview(mentors);
   }
   function renderEggPreview(mentors=(client.state?.contestants||[]).filter(c=>c.role==='mentor')){
@@ -123,17 +123,18 @@ export function initAdminLive(client,{act,confirm}){
     const actor=mentors.find(c=>c.id===select.value);
     select.disabled=!actor;$('#egg-preview-content').hidden=!actor;
     if(!actor){$('#egg-preview-status').textContent='将演员身份设为导师后，可在这里检查谢幕效果。';previewSignature='';return;}
-    const ranges=eggRanges(live().eggThresholds),artwork=hasEggArtwork(actor);
+    const levelCount=eggArtworkCount(actor),ranges=eggRanges(live().eggThresholds,levelCount),artwork=hasEggArtwork(actor);
+    previewLevel=Math.min(previewLevel,levelCount-1);
     const signature=JSON.stringify([showSlug,actor.id,actor.name,actor.posterUrl,actor.eggVariants,ranges,previewLevel]);
     if(signature===previewSignature)return;previewSignature=signature;
-    $('#egg-preview-status').textContent=artwork?'四档素材已就绪 · 完整构图展示':'尚未配置四档状态图 · 当前预览完整原海报';
+    $('#egg-preview-status').textContent=artwork?levelCount+' 档素材已就绪 · 完整构图展示':'尚未配置状态图 · 当前预览完整原海报';
     $('#egg-preview-name').textContent=actor.name;
     $('#egg-preview-stage').dataset.eggLevel=String(previewLevel);
     $('#egg-preview-amount').textContent=ranges[previewLevel].minimum===null?'—':ranges[previewLevel].minimum.toLocaleString('zh-CN');
     $('#egg-preview-label').textContent=EGG_LEVELS[previewLevel].label+' · '+ranges[previewLevel].label;
     applyEggArtwork($('#egg-preview-image'),actor,previewLevel);
-    const grid=$('#egg-variant-grid');grid.replaceChildren();
-    EGG_LEVELS.forEach((level,index)=>{
+    const grid=$('#egg-variant-grid');grid.replaceChildren();grid.setAttribute('aria-label',levelCount+' 档谢幕画面');
+    EGG_LEVELS.slice(0,levelCount).forEach((level,index)=>{
       const card=node('button','egg-variant-card'+(index===previewLevel?' is-selected':''));
       card.type='button';card.dataset.local='';card.dataset.eggLevel=String(index);
       card.setAttribute('aria-pressed',String(index===previewLevel));
@@ -157,7 +158,7 @@ export function initAdminLive(client,{act,confirm}){
       const pack=await client.api('/api/admin/actor-packs/finals-2026');
       if(request!==packRequest||!sameContext(token))return;
       actorPack=pack;$('#actor-pack-heading').textContent=pack.title||'决赛海报导入检查';
-      $('#actor-pack-status').textContent=pack.ready?'已逐一匹配 '+pack.matchedCount+' 位演员，每位包含完整海报与四档谢幕图。现有票数保持不变。':'匹配 '+pack.matchedCount+' / '+pack.actorCount+' 位演员，请先处理下列问题再导入。';
+      $('#actor-pack-status').textContent=pack.ready?'已逐一匹配 '+pack.matchedCount+' 位演员，每位包含完整海报与谢幕状态图。现有票数保持不变。'+packThresholdNote(pack):'匹配 '+pack.matchedCount+' / '+pack.actorCount+' 位演员，请先处理下列问题再导入。';
       const list=$('#actor-pack-matches');
       for(const actor of pack.actors||[]){
         const row=node('div','actor-pack-match');
@@ -170,19 +171,24 @@ export function initAdminLive(client,{act,confirm}){
   }
   $('#inspect-actor-pack').addEventListener('click',inspectActorPack);
   $('#close-actor-pack').addEventListener('click',()=>{$('#actor-pack-panel').hidden=true;});
+  function packThresholdNote(pack){
+    const change=pack.eggThresholds;
+    return change?.changed?' 原默认梯度 '+change.before.join(' / ')+' 将升级为 '+change.after.join(' / ')+'。':
+      change?' 当前梯度 '+change.before.join(' / ')+' 保持不变。':'';
+  }
   $('#apply-actor-pack').addEventListener('click',()=>{
     if(!canAct()||!actorPack?.ready||actorPack.revision!==client.state?.revision)return;
     const pack=actorPack,token=context();
-    confirm('导入 '+pack.matchedCount+' 位决赛演员的海报？','将逐一配置海报和四档谢幕图，并将这些演员设为导师。现有投票、票数、顺序及现场状态保持不变；导师之后送出的鸡蛋不可撤回。',async()=>{
+    confirm('导入 '+pack.matchedCount+' 位决赛演员的海报？','将逐一配置海报和谢幕状态图，并将这些演员设为导师。现有投票、票数、顺序及现场状态保持不变；导师之后送出的鸡蛋不可撤回。'+packThresholdNote(pack),async()=>{
       if(!sameContext(token)||actorPack!==pack||pack.revision!==client.state?.revision){toast('场次或现场状态已更新，请重新检查导入名单。');return;}
       const applyButton=$('#apply-actor-pack');applyButton.textContent='正在处理全部海报，请稍候…';
-      $('#actor-pack-status').textContent='正在保存完整海报与四档谢幕图，完成后会自动更新演员。';
+      $('#actor-pack-status').textContent='正在保存完整海报与谢幕状态图，完成后会自动更新演员。';
       try{
-        if(await act('apply_actor_pack',{packId:'finals-2026',migrateRoles:true},'决赛海报和四档谢幕图已全部导入')){
+        if(await act('apply_actor_pack',{packId:'finals-2026',migrateRoles:true},'决赛海报和谢幕状态图已全部导入')){
           actorPack=null;$('#actor-pack-panel').hidden=true;renderEggPreview();
         }
       }finally{
-        applyButton.textContent='确认导入海报与四档状态';
+        applyButton.textContent='确认导入海报与谢幕状态';
         if(sameContext(token)&&actorPack===pack){$('#actor-pack-status').textContent='本次导入尚未确认完成，请重新检查名单与素材状态。';availability();}
       }
     });

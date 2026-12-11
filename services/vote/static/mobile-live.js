@@ -2,7 +2,7 @@ import {$, node, toast, errorMessage} from './ui.js?v=9';
 import {MotionInput} from './motion.js?v=9';
 import {applyPortrait} from './portrait.js?v=9';
 import {feedback, reduceMotion} from './effects.js?v=9';
-import {eggLevel, applyEggArtwork} from './egg-art.js?v=9';
+import {eggLevel, eggArtworkCount, applyEggArtwork} from './egg-art.js?v=11';
 
 const motionMessages = {
   idle: '点击启用体感，跟着现场一起动起来。', checking: '请允许访问动作与方向，然后轻轻晃动测试。',
@@ -533,7 +533,7 @@ export class LiveMobile {
     const current = state?.contestants?.find(c => c.id === live.resultContestantId) || this.contestant();
     const panel = $('.mentor-result-mobile', this.panel);
     const published = Boolean(current?.published && current.votes !== null && current.votes !== undefined);
-    const result = eggLevel(published ? current.votes : 0, live.eggThresholds);
+    const result = eggLevel(published ? current.votes : 0, live.eggThresholds, eggArtworkCount(current));
     const key = JSON.stringify([this.client.showSlug, this.client.contextEpoch, state?.streamId, current, published, result.level]);
     if (key === this.resultKey) return;
     this.resultKey = key;

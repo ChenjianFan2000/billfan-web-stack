@@ -121,7 +121,11 @@ def main(argv=None) -> int:
         preview = api.request(f"/api/admin/actor-packs/{pack_path}?{query}")
         print(f'{preview["title"]} · {preview["showSlug"]}')
         for actor in preview["actors"]:
-            print(f'  {actor["name"]} ← {actor["posterName"]} · {actor["currentRole"]} → mentor · 4 档状态图')
+            print(f'  {actor["name"]} ← {actor["posterName"]} · {actor["currentRole"]} → mentor · {actor["variantCount"]} 档状态图')
+        thresholds = preview.get("eggThresholds")
+        if thresholds:
+            before, after = (",".join(map(str, thresholds[key])) for key in ("before", "after"))
+            print(f'  鸡蛋梯度：{before} → {after}' if thresholds["changed"] else f'  保留当前鸡蛋梯度：{before}')
         for issue in preview["issues"]:
             print(f'  无法匹配：{issue["name"]}（{issue["message"]}）')
         if not preview["ready"]:
@@ -139,9 +143,12 @@ def main(argv=None) -> int:
             "expectedRevision": preview["revision"], "requestId": "actor-pack-" + str(uuid.uuid4()),
         })
         actors = {actor["id"]: actor for actor in response["state"]["contestants"]}
-        if any(actors.get(actor["id"], {}).get("role") != "mentor" or len(actors[actor["id"]].get("eggVariants", [])) != 4 for actor in preview["actors"]):
+        if any(actors.get(actor["id"], {}).get("role") != "mentor" or
+               len(actors[actor["id"]].get("eggVariants", [])) != actor["variantCount"] for actor in preview["actors"]):
             raise ImportFailed("服务已响应，但返回结果未通过校验；请检查管理端，不要重复重置数据。")
-        print(f'导入完成：{preview["matchedCount"]} 位导师，原海报及四档状态图已保存。')
+        if thresholds and response["state"]["live"]["eggThresholds"] != thresholds["after"]:
+            raise ImportFailed("服务已响应，但鸡蛋梯度未通过校验；请检查管理端，不要重复重置数据。")
+        print(f'导入完成：{preview["matchedCount"]} 位导师，原海报及完整状态图已保存。')
         return 0
     except (ImportFailed, OSError) as error:
         print("导入中止：" + str(error), file=sys.stderr)

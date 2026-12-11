@@ -1,4 +1,4 @@
-import {eggLevel, eggRanges, eggThresholds, applyEggArtwork} from './egg-art.js?v=9';
+import {EGG_LEVELS, DEFAULT_EGG_THRESHOLDS, eggLevel, eggRanges, eggThresholds, eggArtworkCount, applyEggArtwork} from './egg-art.js?v=11';
 
 const $ = selector => document.querySelector(selector);
 const assetRoot = '/assets/finals-2026/';
@@ -7,7 +7,7 @@ const node = (tag, className, value) => {
   if (value !== undefined) element.textContent = value;
   return element;
 };
-let actors = [], thresholds = [10, 30, 60], selected = 0, count = 0;
+let actors = [], thresholds = [...DEFAULT_EGG_THRESHOLDS], selected = 0, count = 0;
 
 function asset(filename) {
   if (typeof filename !== 'string' || !/^[a-z0-9][a-z0-9-]*\.webp$/.test(filename)) throw new Error('Invalid artwork filename');
@@ -16,7 +16,17 @@ function asset(filename) {
 
 function render() {
   const actor = actors[selected]; if (!actor) return;
-  const result = eggLevel(count, thresholds), range = eggRanges(thresholds)[result.level];
+  const levelCount = eggArtworkCount(actor), ranges = eggRanges(thresholds, levelCount);
+  const result = eggLevel(count, thresholds, levelCount), range = ranges[result.level];
+  const controls = $('#preview-levels'), signature = JSON.stringify(ranges);
+  if (controls.dataset.ranges !== signature) {
+    controls.dataset.ranges = signature; controls.replaceChildren();
+    ranges.forEach((range, index) => {
+      if (range.minimum === null) return;
+      const button = node('button', '', String(range.minimum)); button.type = 'button'; button.dataset.count = String(range.minimum);
+      button.append(node('span', '', EGG_LEVELS[index].label)); controls.append(button);
+    });
+  }
   $('#preview-actor').value = String(selected);
   $('#preview-name').textContent = actor.name;
   $('#preview-team').textContent = actor.team || '旦口喜剧 · 决赛现场';
@@ -34,7 +44,10 @@ function render() {
 }
 
 $('#preview-actor').addEventListener('change', event => { selected = Number(event.target.value); render(); });
-document.querySelectorAll('#preview-levels button').forEach(button => button.addEventListener('click', () => { count = Number(button.dataset.count); render(); }));
+$('#preview-levels').addEventListener('click', event => {
+  const button = event.target.closest('button[data-count]');
+  if (button) { count = Number(button.dataset.count); render(); }
+});
 
 async function load() {
   try {
@@ -44,11 +57,11 @@ async function load() {
     const manifest = await response.json();
     if (!Array.isArray(manifest.actors) || !manifest.actors.length || manifest.actors.length > 200) throw new Error('Invalid lineup');
     actors = manifest.actors.map(actor => {
-      if (typeof actor.name !== 'string' || !actor.name.trim() || !Array.isArray(actor.eggVariants) || actor.eggVariants.length !== 4) throw new Error('Incomplete artwork');
+      if (typeof actor.name !== 'string' || !actor.name.trim() || !Array.isArray(actor.eggVariants) || ![4, EGG_LEVELS.length].includes(actor.eggVariants.length)) throw new Error('Incomplete artwork');
       return {name: actor.name, team: typeof actor.team === 'string' ? actor.team : '', posterUrl: asset(actor.poster), eggVariants: actor.eggVariants.map(asset)};
     });
     thresholds = eggThresholds(manifest.defaultEggThresholds);
-    if (typeof manifest.title === 'string') $('#preview-description').textContent = manifest.title + ' · 四档谢幕画面';
+    if (typeof manifest.title === 'string') $('#preview-description').textContent = manifest.title + ' · 导师谢幕画面';
     const select = $('#preview-actor'), roster = $('#preview-roster');
     actors.forEach((actor, index) => {
       const option = document.createElement('option'); option.value = String(index); option.textContent = String(index + 1).padStart(2, '0') + ' · ' + actor.name; select.append(option);
@@ -57,7 +70,8 @@ async function load() {
       const label = node('span', 'roster-label'); label.append(node('span', 'roster-number', String(index + 1).padStart(2, '0')), node('strong', '', actor.name));
       card.append(image, label); card.addEventListener('click', () => { selected = index; render(); }); roster.append(card);
     });
-    $('#preview-roster-summary').textContent = actors.length + ' 位演员 · 每位 4 档 · 共 ' + actors.length * 4 + ' 张素材';
+    const counts = [...new Set(actors.map(actor => actor.eggVariants.length))].sort();
+    $('#preview-roster-summary').textContent = actors.length + ' 位演员 · 每位 ' + counts.join(' / ') + ' 档 · 共 ' + actors.reduce((total, actor) => total + actor.eggVariants.length, 0) + ' 张素材';
     $('#preview-workspace').hidden = false; $('#preview-roster-section').hidden = false; $('#preview-loading').hidden = true;
     render();
   } catch {

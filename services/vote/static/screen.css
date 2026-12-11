@@ -134,3 +134,7 @@
 .award-page{position:absolute;left:10%;right:10%;bottom:9.1%;text-align:center;font-size:.85cqw;color:#a16c40;letter-spacing:.07em;margin:0;z-index:2}
 .award-winners.award-arriving{animation:screenSceneIn .4s ease-out both}
 @media(prefers-reduced-motion:reduce){.award-winners.award-arriving{animation:none!important}}
+
+[data-egg-level="4"] .result-scene{background:radial-gradient(ellipse at 70% 65%,#ffa638,#ffc548 50%,#ef9534)}
+[data-egg-level="5"] .result-scene{background:radial-gradient(ellipse at 70% 65%,#ff942c,#ffb938 50%,#e9862b)}
+[data-egg-level="4"] .body-splat,[data-egg-level="5"] .body-splat{display:block}

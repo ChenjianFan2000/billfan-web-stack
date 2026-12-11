@@ -1,0 +1,151 @@
+{
+  "tool": "image_gen.imagegen",
+  "mode": "built-in",
+  "assets": [
+    {
+      "file": "mei-yi-egg-4.webp",
+      "actor": "美伊",
+      "level": 4,
+      "minimumVotes": 80,
+      "tool": "image_gen.imagegen",
+      "references": [
+        "mei-yi.webp",
+        "mei-yi-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical Chinese comedy-event poster, production web asset. Image 1 is the original poster and the source of exact layout, typography, framing, identity and pose. Image 2 is the existing heavy egg-splat state for the same performer, a style and progression reference. Create ONE complete poster for 美伊, the same woman with round glasses, blue hat, blue coat and scarf, making a V sign. Preserve the exact original poster composition, full aspect ratio about 1131:1600, every existing Chinese/English word, title, name 美伊, logo, sticker, decoration, colors and all four edges. Do not crop or zoom. Preserve body, clothing, accessories and hand pose. Add photoreal playful glossy golden yolk, translucent egg white and broken eggshells on the performer with matching original lighting. New higher level 4 (80-vote tier; NEVER print a vote number): substantially more egg coverage than Image 2. Thick golden yolk and white spill from the head over the forehead, one side of the glasses and cheeks, covering about half the face while leaving enough face recognizable. More dense streams and shell fragments on hat/hair, both shoulders and upper chest. A tiny funny squint or resigned smile is allowed, but keep the same identity and head angle. Clearly messy and escalating, still less covered than a complete face mask. Keep every poster text area and the entire background clean and unchanged, especially all name/title labels; eggs stay on subject. No new words, numbers, watermark, people or objects; no injury or blood. Friendly comedy, not distress. Output one whole portrait poster, not a grid or comparison.",
+      "generatedSource": "/workspace/scratch/da9364c1a0c8/generated_images/exec-b57a78e9-623b-4ea5-ba4a-33240836885b.png",
+      "postprocess": "WebP encoding only; no compositing, drawing, cropping or retouching.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 335330,
+      "sha256": "4f0164f54a2fc8ef7c34d6df60ed2df5980fde1bddc7c7b522a247b5776321d6"
+    },
+    {
+      "file": "su-guanyue-egg-4.webp",
+      "actor": "苏关月",
+      "level": 4,
+      "minimumVotes": 80,
+      "tool": "image_gen.imagegen",
+      "references": [
+        "su-guanyue.webp",
+        "su-guanyue-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical Chinese comedy-event poster, production web asset. Image 1 is the original poster and the source of exact layout, typography, framing, identity and pose. Image 2 is the existing heavy egg-splat state for the same performer, a style and progression reference. Create ONE complete poster for 苏关月, the same short-haired man with rectangular glasses, charcoal blazer and black turtleneck, holding a microphone. Preserve the exact original poster composition, full aspect ratio about 1131:1600, every existing Chinese/English word, title, name 苏关月, logo, sticker, decoration, colors and all four edges. Do not crop or zoom. Preserve body, clothing, accessories and hand pose. Add photoreal playful glossy golden yolk, translucent egg white and broken eggshells on the performer with matching original lighting. New higher level 4 (80-vote tier; NEVER print a vote number): substantially more egg coverage than Image 2. Thick golden yolk and white spill from the head over the forehead, one side of the glasses and cheeks, covering about half the face while leaving enough face recognizable. More dense streams and shell fragments on hat/hair, both shoulders and upper chest. A tiny funny squint or resigned smile is allowed, but keep the same identity and head angle. Clearly messy and escalating, still less covered than a complete face mask. Keep every poster text area and the entire background clean and unchanged, especially all name/title labels; eggs stay on subject. No new words, numbers, watermark, people or objects; no injury or blood. Friendly comedy, not distress. Output one whole portrait poster, not a grid or comparison.",
+      "generatedSource": "/workspace/scratch/da9364c1a0c8/generated_images/exec-6ee7d062-fd12-4c7a-817b-348d6674a7d1.png",
+      "postprocess": "WebP encoding only; no compositing, drawing, cropping or retouching.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 311714,
+      "sha256": "e1211baf635a615e3fcac2f417caa9bdab8c02321dcd20a92f6a5d8e26151d62"
+    },
+    {
+      "file": "su-guanyue-egg-5.webp",
+      "actor": "苏关月",
+      "level": 5,
+      "minimumVotes": 100,
+      "tool": "image_gen.imagegen",
+      "references": [
+        "su-guanyue.webp",
+        "su-guanyue-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical Chinese comedy-event poster, production web asset. Image 1 is the original poster and the source of exact layout, typography, framing, identity and pose. Image 2 is the existing heavy egg-splat state for the same performer, a style and progression reference. Create ONE complete poster for 苏关月, the same short-haired man with rectangular glasses, charcoal blazer and black turtleneck, holding a microphone. Preserve the exact original poster composition, full aspect ratio about 1131:1600, every existing Chinese/English word, title, name 苏关月, logo, sticker, decoration, colors and all four edges. Do not crop or zoom. Preserve body, clothing, accessories and hand pose. Add photoreal playful glossy golden yolk, translucent egg white and broken eggshells on the performer with matching original lighting. New maximum level 5 (100-vote tier; NEVER print a vote number): a spectacular slapstick egg-shower aftermath, much denser than Image 2. Completely hide the entire face, including eyes/glasses lenses, nose and mouth, behind a thick opaque uneven mask of glossy golden yolk mixed with egg white, dripping from head to chin; retain the exact head silhouette and hair/hat outline. A few eggshell fragments on the top and side; generous thick egg streams on both shoulders, chest and sleeves. The face must be fully covered; do not reveal clean facial features. Keep every poster text area and the entire background clean and unchanged, especially all name/title labels; eggs stay on subject. No new words, numbers, watermark, people or objects; no injury or blood. Friendly comedy, not distress. Output one whole portrait poster, not a grid or comparison.",
+      "generatedSource": "/workspace/scratch/da9364c1a0c8/generated_images/exec-0095b033-c661-44c3-bb08-e02fc3221e6c.png",
+      "postprocess": "WebP encoding only; no compositing, drawing, cropping or retouching.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 304730,
+      "sha256": "113a1aa5494380a37dc87aea9ca9f4044fe195f2641bb538fcdba7dd43ba47d0"
+    },
+    {
+      "file": "he-shuhuai-egg-4.webp",
+      "actor": "贺舒怀",
+      "level": 4,
+      "minimumVotes": 80,
+      "tool": "image_gen.imagegen",
+      "references": [
+        "he-shuhuai.webp",
+        "he-shuhuai-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical Chinese comedy-event poster, production web asset. Image 1 is the original poster and the source of exact layout, typography, framing, identity and pose. Image 2 is the existing heavy egg-splat state for the same performer, a style and progression reference. Create ONE complete poster for 贺舒怀, the same black-haired man with rectangular glasses and white shirt, leaning his head down and making a V sign in front of his face. Keep the exact tilted head, V-sign fingers and white shirt shape. Preserve the exact original poster composition, full aspect ratio about 1131:1600, every existing Chinese/English word, title, name 贺舒怀, logo, sticker, decoration, colors and all four edges. Do not crop or zoom. Preserve body, clothing, accessories and hand pose. Add playful glossy golden yolk, translucent egg white and broken eggshell stage-prop effects on the performer with matching original photographic lighting. New higher level 4 (80-vote tier; NEVER print a vote number): substantially more egg coverage than Image 2. Thick golden yolk and white spill from the head over the forehead, one side of the glasses and cheeks, covering about half the face while leaving enough face recognizable. More dense streams and shell fragments on hair, both shoulders and upper chest. A tiny funny squint or resigned smile is allowed, but keep the same identity and head angle. Clearly messy and escalating, still less covered than a complete face mask. Keep every poster text area and the entire background clean and unchanged, especially all name/title labels; eggs stay on subject. No new words, numbers, watermark, people or objects; no injury or blood. Friendly comedy, not distress. Output one whole portrait poster, not a grid or comparison.",
+      "generatedSource": "/workspace/scratch/da9364c1a0c8/generated_images/exec-41ebe91e-060d-4006-9223-b568b51d497a.png",
+      "postprocess": "WebP encoding only; no compositing, drawing, cropping or retouching.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 279188,
+      "sha256": "b1a6e003662447b05df45b246340a9cdd2dc60695d6b96bae1b789af8d754e9a"
+    },
+    {
+      "file": "he-shuhuai-egg-5.webp",
+      "actor": "贺舒怀",
+      "level": 5,
+      "minimumVotes": 100,
+      "tool": "image_gen.imagegen",
+      "references": [
+        "he-shuhuai.webp",
+        "he-shuhuai-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical Chinese comedy-event poster, production web asset. Image 1 is the original poster and the source of exact layout, typography, framing, identity and pose. Image 2 is the existing heavy egg-splat state for the same performer, a style and progression reference. Create ONE complete poster for 贺舒怀, the same black-haired man with rectangular glasses and white shirt, leaning his head down and making a V sign in front of his face. Keep the exact tilted head, V-sign fingers and white shirt shape. Preserve the exact original poster composition, full aspect ratio about 1131:1600, every existing Chinese/English word, title, name 贺舒怀, logo, sticker, decoration, colors and all four edges. Do not crop or zoom. Preserve body, clothing, accessories and hand pose. Add playful glossy golden yolk, translucent egg white and broken eggshell stage-prop effects on the performer with matching original photographic lighting. New maximum level 5 (100-vote tier; NEVER print a vote number): a spectacular friendly stage-comedy egg-shower aftermath, much denser than Image 2. The face is completely hidden behind an opaque layer of glossy golden yolk mixed with egg white, dripping from head to chin; retain the exact head silhouette and hair outline. A few eggshell fragments on the top and side; generous thick egg streams on both shoulders, chest and sleeves. Keep original hand gestures, even if a hand partially overlaps the egg-covered face. No clean facial features visible, only egg splatters. Keep every poster text area and the entire background clean and unchanged, especially all name/title labels; eggs stay on subject. No new words, numbers, watermark, people or objects; no injury or blood. Friendly comedy, not distress. Output one whole portrait poster, not a grid or comparison.",
+      "generatedSource": "/workspace/scratch/da9364c1a0c8/generated_images/exec-11f76a54-784b-4166-92b3-cfb4bc4d0669.png",
+      "postprocess": "WebP encoding only; no compositing, drawing, cropping or retouching.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 270650,
+      "sha256": "ae348bae7edce8efcf701ac06ea46e18eb6f9fe196af13bd408339e406a5bc4a"
+    },
+    {
+      "file": "yuanzhang-egg-4.webp",
+      "actor": "院长",
+      "level": 4,
+      "minimumVotes": 80,
+      "tool": "image_gen.imagegen",
+      "references": [
+        "yuanzhang.webp",
+        "yuanzhang-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical Chinese comedy-event poster, production web asset. Image 1 is the original poster and the source of exact layout, typography, framing, identity and pose. Image 2 is the existing heavy egg-splat state for the same performer, a style and progression reference. Create ONE complete poster for 院长, the same shoulder-length dark-haired performer with glasses, black top, necklace and wrist bracelets, holding the microphone with both hands. Keep the exact hand and microphone position. Preserve the exact original poster composition, full aspect ratio about 1131:1600, every existing Chinese/English word, title, name 院长, logo, sticker, decoration, colors and all four edges. Do not crop or zoom. Preserve body, clothing, accessories and hand pose. Add playful glossy golden yolk, translucent egg white and broken eggshell stage-prop effects on the performer with matching original photographic lighting. New higher level 4 (80-vote tier; NEVER print a vote number): substantially more egg coverage than Image 2. Thick golden yolk and white spill from the head over the forehead, one side of the glasses and cheeks, covering about half the face while leaving enough face recognizable. More dense streams and shell fragments on hair, both shoulders and upper chest. A tiny funny squint or resigned smile is allowed, but keep the same identity and head angle. Clearly messy and escalating, still less covered than a complete face mask. Keep every poster text area and the entire background clean and unchanged, especially all name/title labels; eggs stay on subject. No new words, numbers, watermark, people or objects; no injury or blood. Friendly comedy, not distress. Output one whole portrait poster, not a grid or comparison.",
+      "generatedSource": "/workspace/scratch/da9364c1a0c8/generated_images/exec-63216f5b-b249-49aa-bd41-956b5b7699e9.png",
+      "postprocess": "WebP encoding only; no compositing, drawing, cropping or retouching.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 289142,
+      "sha256": "850eef4e14ab1d152a285a9e35e22b034d754e3e3fba3a978f14d5dffb67318b"
+    },
+    {
+      "file": "yuanzhang-egg-5.webp",
+      "actor": "院长",
+      "level": 5,
+      "minimumVotes": 100,
+      "tool": "image_gen.imagegen",
+      "references": [
+        "yuanzhang.webp",
+        "yuanzhang-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical Chinese comedy-event poster, production web asset. Image 1 is the original poster and the source of exact layout, typography, framing, identity and pose. Image 2 is the existing heavy egg-splat state for the same performer, a style and progression reference. Create ONE complete poster for 院长, the same shoulder-length dark-haired performer with glasses, black top, necklace and wrist bracelets, holding the microphone with both hands. Keep the exact hand and microphone position. Preserve the exact original poster composition, full aspect ratio about 1131:1600, every existing Chinese/English word, title, name 院长, logo, sticker, decoration, colors and all four edges. Do not crop or zoom. Preserve body, clothing, accessories and hand pose. Add playful glossy golden yolk, translucent egg white and broken eggshell stage-prop effects on the performer with matching original photographic lighting. New maximum level 5 (100-vote tier; NEVER print a vote number): a spectacular friendly stage-comedy egg-shower aftermath, much denser than Image 2. The face is completely hidden behind an opaque layer of glossy golden yolk mixed with egg white, dripping from head to chin; retain the exact head silhouette and hair outline. A few eggshell fragments on the top and side; generous thick egg streams on both shoulders, chest and sleeves. Keep original hand gestures, even if a hand partially overlaps the egg-covered face. No clean facial features visible, only egg splatters. Keep every poster text area and the entire background clean and unchanged, especially all name/title labels; eggs stay on subject. No new words, numbers, watermark, people or objects; no injury or blood. Friendly comedy, not distress. Output one whole portrait poster, not a grid or comparison.",
+      "generatedSource": "/workspace/scratch/da9364c1a0c8/generated_images/exec-f4c7720a-7f91-48a7-b8e0-ff47aed9ef74.png",
+      "postprocess": "WebP encoding only; no compositing, drawing, cropping or retouching.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 290360,
+      "sha256": "000220af154807c262718397b5daa67132e89be1135b0fa6d466481ddd79fccb"
+    },
+    {
+      "file": "mei-yi-egg-5.webp",
+      "actor": "美伊",
+      "level": 5,
+      "minimumVotes": 100,
+      "tool": "image_gen.imagegen",
+      "references": [
+        "mei-yi-egg-4.webp",
+        "mei-yi.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical Chinese comedy-event poster, production web asset. Edit Image 1, the already playful egg-covered poster of 美伊, to create the final encore visual. Image 2 is the untouched original identity and typography reference. The same adult performer wears round glasses, blue hat, blue coat and scarf and makes the same friendly V sign. Preserve the exact full poster, original pose, body proportions, outfit, hat, glasses, all existing Chinese/English text, the name 美伊, logo, stickers, decorative ribbons and every edge. Do not crop or zoom. Create a cheerful stage-comedy prop finale with significantly more golden-yellow egg splatters on the hat, hair, scarf, coat, sleeves and shoulders than Image 1: thick glossy streams cover most of the coat, rounded yolk pools sit on the blue hat and shoulder seams, a few extra clean eggshell pieces sit on top. Keep her face recognizably visible and smiling; keep both eyes, nose and mouth visible, with only small decorative splashes on the outer cheeks. Convey happy theatrical mess and playful triumph. The increase in intensity comes mainly from much denser hat/clothing coverage, more yolk streams and larger shoulder splashes. Preserve V-sign fingers. Photographic materials and lighting matching the original portrait. All text and background stay clean and exactly unchanged. No new text, tier labels, vote counts, watermarks or additional people. Output one whole portrait poster, not a grid.",
+      "generatedSource": "/workspace/scratch/da9364c1a0c8/generated_images/exec-a4ff9c18-10d0-4fd8-a7f0-eaa21d5808e7.png",
+      "postprocess": "WebP encoding only; no compositing, drawing, cropping or retouching.",
+      "artDirection": "Face remains recognizably visible; maximum intensity is conveyed by denser hat, shoulder and coat coverage.",
+      "width": 1055,
+      "height": 1491,
+      "bytes": 330208,
+      "sha256": "ca9b03f2e5d48ae638804fd369dfbc9b803fbd348a45e38868972e4a25b7872b"
+    }
+  ]
+}

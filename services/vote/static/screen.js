@@ -1,7 +1,7 @@
 import {VoteClient, requestId} from './api.js?v=9';
 import {Starfield, finaleTime, loadFinaleCues} from './finale.js?v=9';
 import {applyPortrait} from './portrait.js?v=9';
-import {eggLevel, hasEggArtwork, applyEggArtwork} from './egg-art.js?v=9';
+import {eggLevel, eggArtworkCount, hasEggArtwork, applyEggArtwork} from './egg-art.js?v=11';
 import {ScreenAssetCache, formatBytes, registerScreenCache} from './screen-cache.js?v=9';
 
 const $ = selector => document.querySelector(selector);
@@ -283,7 +283,7 @@ function renderResult(){
   const published=current.published&&current.votes!==null&&current.votes!==undefined;
   $('#result-waiting').hidden=published;
   const count=published?Math.max(0,Number(current.votes)||0):0;
-  const {grade,level,label,caption}=eggLevel(count,live().eggThresholds);
+  const {grade,level,label,caption}=eggLevel(count,live().eggThresholds,eggArtworkCount(current));
   const artwork=hasEggArtwork(current);
   const key=JSON.stringify([client.showSlug,client.state.streamId,current.id,current.name,count,published,grade,level,current.posterUrl,current.portraitUrl,current.posterFace,current.eggVariants]);
   if(key===resultKey)return;resultKey=key;

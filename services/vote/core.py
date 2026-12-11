@@ -660,8 +660,8 @@ class VoteStore:
         poster = self._media_url(value.get("posterUrl", existing["poster_url"] if existing else ""))
         portrait = self._media_url(value.get("portraitUrl", existing["portrait_url"] if existing else ""))
         variants = value.get("eggVariants", json.loads(existing["egg_variants"]) if existing else [])
-        if not isinstance(variants, list) or len(variants) not in {0, 4} or any(not item for item in variants):
-            raise DomainError(422, "invalid_input", "鸡蛋状态图需为空或依次提供原貌、轻度、中度、重度四张图片。")
+        if not isinstance(variants, list) or len(variants) not in {0, 4, 6} or any(not item for item in variants):
+            raise DomainError(422, "invalid_input", "鸡蛋状态图需为空、原有四张或完整六张，按原貌至最高档依次排列。")
         variants = [self._media_url(item) for item in variants]
         face = value.get("posterFace", json.loads(existing["poster_face"]) if existing else {"x": 50, "y": 28, "scale": 1.5})
         if not isinstance(face, dict) or set(face) != {"x", "y", "scale"}:

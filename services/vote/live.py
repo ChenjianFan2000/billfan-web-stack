@@ -73,9 +73,13 @@ def display_name(row: Any) -> str:
     return row["username"] or "现场的观众"
 
 
+DEFAULT_EGG_THRESHOLDS = (10, 30, 60, 80, 100)
+LEGACY_EGG_THRESHOLDS = (10, 30, 60)
+
+
 def defaults() -> dict[str, Any]:
     return {
-        "mode": "vote", "resultContestantId": None, "eggThresholds": [10, 30, 60],
+        "mode": "vote", "resultContestantId": None, "eggThresholds": list(DEFAULT_EGG_THRESHOLDS),
         "prizes": [], "roundId": None,
         "awards": {"items": [], "currentId": None},
         "opening": {"asset": "/media/opening.mp4", "loop": True},

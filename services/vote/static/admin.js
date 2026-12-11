@@ -1,6 +1,6 @@
 import {VoteClient} from './api.js?v=9';
 import {$,$$,node,button,toast,timeText,dateText,voteStatus,showStatus,errorMessage,setupModals,openModal,closeModal,renderConnection} from './ui.js?v=9';
-import {initAdminLive} from './admin-live.js?v=10';
+import {initAdminLive} from './admin-live.js?v=11';
 import {applyPortrait} from './portrait.js?v=9';
 
 const client=new VoteClient(true);
@@ -299,7 +299,7 @@ function renderPosterPreview(){
   wrap.style.setProperty('--face-scale',face.scale);
   const saved=getContestant($('#contestant-id').value);
   applyPortrait($('#contestant-face-preview'),{posterUrl:source,portraitUrl:saved?.portraitUrl,posterFace:face,name:$('#contestant-name').value||'导师'});
-  $('#contestant-art-note').textContent=saved?.portraitUrl?'已配置独立头像，右侧使用完整主体图；下方裁切位置作为海报备用。'+(saved.eggVariants?.length===4?' 四档谢幕图可在「互动配置」中逐一预览。':''):saved?.eggVariants?.length===4?'已配置四档谢幕图，可在「互动配置」中逐一预览。':'';
+  $('#contestant-art-note').textContent=saved?.portraitUrl?'已配置独立头像，右侧使用完整主体图；下方裁切位置作为海报备用。'+([4,6].includes(saved.eggVariants?.length)?' 谢幕状态图可在「互动配置」中逐一预览。':''):[4,6].includes(saved?.eggVariants?.length)?'已配置谢幕状态图，可在「互动配置」中逐一预览。':'';
   ['x','y','scale'].forEach(key=>$('#contestant-face-'+key+'-value').textContent=face[key]+(key==='scale'?'×':'%'));
   updateFaceGuide();
 }

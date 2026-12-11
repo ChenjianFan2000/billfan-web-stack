@@ -7,7 +7,7 @@ import {JSDOM, VirtualConsole} from 'jsdom';
 
 const root = new URL('../../services/vote/static/', import.meta.url);
 
-test('all finalists and four artwork levels can be reviewed without creating an identity or writing votes', async () => {
+test('all finalists and six artwork levels can be reviewed without creating an identity or writing votes', async () => {
   const errors = [], calls = [], virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', error => errors.push(String(error)));
   const manifest = JSON.parse(await fs.readFile(new URL('assets/finals-2026/manifest.json', root), 'utf8'));
@@ -32,6 +32,8 @@ test('all finalists and four artwork levels can be reviewed without creating an 
     assert.equal($('#preview-workspace').hidden, false);
     assert.equal(w.document.querySelectorAll('.roster-card').length, 13);
     assert.equal($('#preview-actor').options.length, 13);
+    assert.equal(w.document.querySelectorAll('#preview-levels button').length, 6);
+    assert.match($('#preview-roster-summary').textContent, /13 位演员 · 每位 6 档 · 共 78 张素材/);
     assert.match($('#preview-image').src, /yin-siyuan.webp$/);
     $('#preview-levels [data-count="10"]').click();
     assert.equal($('#preview-count').textContent, '10'); assert.match($('#preview-image').src, /yin-siyuan-egg-1.webp$/);
@@ -40,6 +42,14 @@ test('all finalists and four artwork levels can be reviewed without creating an 
     assert.equal($('#preview-name').textContent, 'CY'); assert.match($('#preview-image').src, /cy-egg-2.webp$/);
     $('#preview-levels [data-count="60"]').click();
     assert.match($('#preview-image').src, /cy-egg-3.webp$/);
+    $('#preview-levels [data-count="80"]').click();
+    assert.match($('#preview-image').src, /cy-egg-4.webp$/);
+    assert.equal($('#preview-level-name').textContent, '蛋雨倾盆');
+    assert.match($('#preview-range').textContent, /80–99 颗/);
+    $('#preview-levels [data-count="100"]').click();
+    assert.match($('#preview-image').src, /cy-egg-5.webp$/);
+    assert.equal($('#preview-level-name').textContent, '蛋幕封神');
+    assert.match($('#preview-range').textContent, /100\+ 颗/);
     w.document.querySelectorAll('.roster-card')[8].click();
     assert.equal($('#preview-name').textContent, '苏关月'); assert.equal($('#preview-actor').value, '8');
     assert.equal(w.document.querySelectorAll('.roster-card[aria-pressed="true"]').length, 1);

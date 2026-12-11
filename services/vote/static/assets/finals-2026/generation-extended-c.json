@@ -1,0 +1,85 @@
+{
+  "tool": "image_gen.imagegen",
+  "useCase": "precise-object-edit",
+  "postprocessing": "WebP encoding and proportional scaling only",
+  "schemaVersion": 1,
+  "mode": "built-in edit",
+  "assets": [
+    {
+      "name": "小心地滑",
+      "file": "xiaoxindihua-egg-4.webp",
+      "level": 4,
+      "threshold": 80,
+      "label": "蛋雨倾盆",
+      "references": [
+        "xiaoxindihua.webp",
+        "xiaoxindihua-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: a complete vertical comedy-event poster, production web asset. Image 1 is the ORIGINAL poster and locks the exact composition, subject identity, anatomy, clothing, pose, accessories, hands, background, border, typography and all writing. Image 2 is the existing 60-vote heavy egg-splat state and is the reference for realistic glossy yellow-and-white egg material and current mess coverage. Make a clearly stronger next visual state in the same playful stage-comedy series. Keep the whole poster edge to edge, portrait aspect ratio approximately 0.707, no cropping. Preserve ALL original Chinese/English text and logos exactly, especially the large name at the bottom, red labels, DANKOU COMEDY ribbons and bottom event line. Add no new text or numerical labels. Only the pictured performers receive the egg-splat effect; protect the surrounding graphic layout. This is friendly non-injurious slapstick on a promotional poster; no bruises, no wounds, no blood. Subject: the SAME TWO performers of 小心地滑, the man in pale blue at left reaching toward the curly-haired man in the purple jacket at right; preserve both complete silhouettes, glasses, headsets, original hand interaction and positions. Both people must receive the upgraded effect, with balanced coverage, neither is omitted. Preserve the labels 漫才组合 and 大胆爆破. 80-vote tier: a substantial escalation beyond Image 2. Thick golden egg yolk with translucent and creamy egg-white streams covers hair, shoulders, upper chest and approximately half of each HUMAN face, especially the forehead and cheeks. A few recognizable facial features remain visible; a very slight amused squint or resigned comic smile is acceptable but retain identity. Several shell fragments perch lightly on hair and shoulders. The face coverage is the key new difference, not just more spots on clothing. Keep enough face visible that the 100-vote variant can be visibly more covered. ",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 311346,
+      "sha256": "77245e380db9d034fbfecfe5e6e7d70da8b65d029d00afbea0ab6b00ff78e0af",
+      "generatedSource": "exec-81bef3c5-37e2-4f74-9fa7-5bc68033a1da.png"
+    },
+    {
+      "name": "小心地滑",
+      "file": "xiaoxindihua-egg-5.webp",
+      "level": 5,
+      "threshold": 100,
+      "label": "蛋幕封神",
+      "references": [
+        "xiaoxindihua.webp",
+        "xiaoxindihua-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: a complete vertical comedy-event poster, production web asset. Image 1 is the ORIGINAL poster and locks the exact composition, subject identity, anatomy, clothing, pose, accessories, hands, background, border, typography and all writing. Image 2 is the existing 60-vote heavy egg-splat state and is the reference for realistic glossy yellow-and-white egg material and current mess coverage. Make a clearly stronger next visual state in the same playful stage-comedy series. Keep the whole poster edge to edge, portrait aspect ratio approximately 0.707, no cropping. Preserve ALL original Chinese/English text and logos exactly, especially the large name at the bottom, red labels, DANKOU COMEDY ribbons and bottom event line. Add no new text or numerical labels. Only the pictured performers receive the egg-splat effect; protect the surrounding graphic layout. This is friendly non-injurious slapstick on a promotional poster; no bruises, no wounds, no blood. Subject: the SAME TWO performers of 小心地滑, the man in pale blue at left reaching toward the curly-haired man in the purple jacket at right; preserve both complete silhouettes, glasses, headsets, original hand interaction and positions. Both people must receive the upgraded effect, with balanced coverage, neither is omitted. Preserve the labels 漫才组合 and 大胆爆破. 100-vote ultimate tier: considerably more covered than the existing heavy image. Cover each HUMAN face completely with a thick playful mask-like layer of glossy golden yolk and opaque creamy egg white, dripping from hairline to chin, leaving no eyes, nose, mouth or skin visible beneath the egg layer. The underlying head silhouette, hair outline, body position, clothing and accessories remain exactly recognizable. Abundant rich egg streams over the shoulders and upper chest and a few soft-edged shell fragments. Celebrate exaggerated comedy mess; keep all surrounding original text perfectly clear. ",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 309482,
+      "sha256": "09bba32481d9d97e23bc6d0c99f56a7d15a168cd3b78d17980bd9ddaf13b10d5",
+      "generatedSource": "exec-6a95b33d-aece-4029-82b8-2d9a40af98be.png"
+    },
+    {
+      "name": "范建",
+      "file": "fan-jian-egg-4.webp",
+      "level": 4,
+      "threshold": 80,
+      "label": "蛋雨倾盆",
+      "references": [
+        "fan-jian.webp",
+        "fan-jian-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: a complete vertical comedy-event poster, production web asset. Image 1 is the ORIGINAL poster and locks the exact composition, subject identity, anatomy, clothing, pose, accessories, hands, background, border, typography and all writing. Image 2 is the existing 60-vote heavy egg-splat state and is the reference for realistic glossy yellow-and-white egg material and current mess coverage. Make a clearly stronger next visual state in the same playful stage-comedy series. Keep the whole poster edge to edge, portrait aspect ratio approximately 0.707, no cropping. Preserve ALL original Chinese/English text and logos exactly, especially the large name at the bottom, red labels, DANKOU COMEDY ribbons and bottom event line. Add no new text or numerical labels. Only the pictured performers receive the egg-splat effect; protect the surrounding graphic layout. This is friendly non-injurious slapstick on a promotional poster; no bruises, no wounds, no blood. Subject: the SAME bespectacled brown-haired man in the cream top with black trim, head tipped down, holding the SAME tabby cat in the exact original embrace. Preserve the cat's friendly raised paw and clear recognizable face. Apply the major effect to the man, the cat remains comfortable and mostly clean, with only a few harmless drips on its fur as in the existing version. Preserve the labels 主持人 and 热搜第一. 80-vote tier: a substantial escalation beyond Image 2. Thick golden egg yolk with translucent and creamy egg-white streams covers hair, shoulders, upper chest and approximately half of each HUMAN face, especially the forehead and cheeks. A few recognizable facial features remain visible; a very slight amused squint or resigned comic smile is acceptable but retain identity. Several shell fragments perch lightly on hair and shoulders. The face coverage is the key new difference, not just more spots on clothing. Keep enough face visible that the 100-vote variant can be visibly more covered. ",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 288372,
+      "sha256": "d2710849b700d6fdb27f42a0c5e2ab7ff0db971199b83834a6b50432ec2c9985",
+      "generatedSource": "exec-e49275db-9565-4be0-972e-3389545cf59e.png"
+    },
+    {
+      "name": "范建",
+      "file": "fan-jian-egg-5.webp",
+      "level": 5,
+      "threshold": 100,
+      "label": "蛋幕封神",
+      "references": [
+        "fan-jian.webp",
+        "fan-jian-egg-3.webp"
+      ],
+      "prompt": "Use case: precise-object-edit. Asset type: a complete vertical comedy-event poster, production web asset. Image 1 is the ORIGINAL poster and locks the exact composition, subject identity, anatomy, clothing, pose, accessories, hands, background, border, typography and all writing. Image 2 is the existing 60-vote heavy egg-splat state and is the reference for realistic glossy yellow-and-white egg material and current mess coverage. Make a clearly stronger next visual state in the same playful stage-comedy series. Keep the whole poster edge to edge, portrait aspect ratio approximately 0.707, no cropping. Preserve ALL original Chinese/English text and logos exactly, especially the large name at the bottom, red labels, DANKOU COMEDY ribbons and bottom event line. Add no new text or numerical labels. Only the pictured performers receive the egg-splat effect; protect the surrounding graphic layout. This is friendly non-injurious slapstick on a promotional poster; no bruises, no wounds, no blood. Subject: the SAME bespectacled brown-haired man in the cream top with black trim, head tipped down, holding the SAME tabby cat in the exact original embrace. Preserve the cat's friendly raised paw and clear recognizable face. Apply the major effect to the man, the cat remains comfortable and mostly clean, with only a few harmless drips on its fur as in the existing version. Preserve the labels 主持人 and 热搜第一. 100-vote ultimate tier: considerably more covered than the existing heavy image. Cover each HUMAN face completely with a thick playful mask-like layer of glossy golden yolk and opaque creamy egg white, dripping from hairline to chin, leaving no eyes, nose, mouth or skin visible beneath the egg layer. The underlying head silhouette, hair outline, body position, clothing and accessories remain exactly recognizable. Abundant rich egg streams over the shoulders and upper chest and a few soft-edged shell fragments. Celebrate exaggerated comedy mess; keep all surrounding original text perfectly clear. ",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 302860,
+      "sha256": "2562cbb730caec4444100b01f44c5665d3ee6abfa9a0eeff08811d3a868861ec",
+      "generatedSource": "exec-7e4bfe5f-d938-4218-8099-f06013e2848b.png"
+    }
+  ]
+}

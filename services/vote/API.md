@@ -173,11 +173,11 @@
 
 `posterFace` 的 x/y 为海报中裁切中心的百分比（0–100），scale 为 1–8 倍缩放。完整海报与头像裁切独立显示；头像按原图宽高计算，边缘自动限位以避免空白。
 
-`portraitUrl` 是可选的独立头像，留空继续使用海报裁切。`eggVariants` 为空数组或四个 URL，依次为原貌、轻度、中度、重度；所有图片 URL 都必须是本站已存在的 `/media/posters/<sha256>.webp`。省略字段保留原配置，显式 `[]` / `""` 清除。完整海报、头像和鸡蛋状态图随演员公开，但未公布的 `votes` 仍为 `null`，客户端不得据图片推算票数。
+`portraitUrl` 是可选的独立头像，留空继续使用海报裁切。`eggVariants` 为空数组、四个旧版 URL 或六个完整 URL，按原貌至最高档依次排列；六图版保留前四张并追加 80、100 票的高档图。所有图片 URL 都必须是本站已存在的 `/media/posters/<sha256>.webp`。省略字段保留原配置，显式 `[]` / `""` 清除。完整海报、头像和鸡蛋状态图随演员公开，但未公布的 `votes` 仍为 `null`，客户端不得据图片推算票数。
 
-素材包预检响应的 `actors` 包含 `id/name/posterName/currentRole/targetRole/roleChanges/rawVotes/adjustmentTotal/variantCount`；响应另含 `packId/title/showSlug/digest/actorCount/matchedCount/revision/ready/needsRoleMigration/issues`。预检及应用都要求管理员会话。包内所有姓名及别名须唯一；每人必须恰好匹配一位既有演员，任一缺失或歧义会整体返回 `409 actor_pack_match_failed`，不会新增演员。目标不符返回 `409 actor_pack_show_mismatch`。只有 `migrateRoles:true` 才允许将匹配演员改为导师；普通编辑保留“有投票记录不能改身份”的限制。
+素材包预检响应的 `actors` 包含 `id/name/posterName/currentRole/targetRole/roleChanges/rawVotes/adjustmentTotal/variantCount`，`variantCount` 为每人的实际图数（4 或 6）；响应另含 `packId/title/showSlug/digest/actorCount/matchedCount/revision/ready/needsRoleMigration/issues` 和 `eggThresholds:{before:int[],after:int[],changed:boolean}`。预检及应用都要求管理员会话。包内所有姓名及别名须唯一；每人必须恰好匹配一位既有演员，任一缺失或歧义会整体返回 `409 actor_pack_match_failed`，不会新增演员。目标不符返回 `409 actor_pack_show_mismatch`。只有 `migrateRoles:true` 才允许将匹配演员改为导师；普通编辑保留“有投票记录不能改身份”的限制。
 
-`apply_actor_pack` 不修改演员 ID、姓名、组别、顺序、演出状态、开锁票、公布状态、当前演员、投票、票数调整、观众或其他场次。转换角色的演员 `epoch` 加一，使旧规则下已发出的投票请求失效。所有图像先重编码到持久媒体目录，再在一个 revision 检查事务中逐人设置海报、头像、四档图及导师身份；操作记录包含包摘要、旧/新配置和保留的票数。相同请求重试不重复应用；不同请求重复导入也不叠加票数、演员或 epoch。服务启动和部署不会自动执行导入。操作与备份命令见 [决赛海报包说明](docs/ACTOR_PACKS.md)。
+`apply_actor_pack` 不修改演员 ID、姓名、组别、顺序、演出状态、开锁票、公布状态、当前演员、投票、票数调整、观众或其他场次。转换角色的演员 `epoch` 加一，使旧规则下已发出的投票请求失效。所有图像先重编码到持久媒体目录，再在一个 revision 检查事务中逐人设置海报、头像、完整状态图及导师身份。当且仅当每人都有六图、清单 `defaultEggThresholds` 为 `[10,30,60,80,100]` 且本场仍为精确旧默认 `[10,30,60]` 时，同一事务把梯度升级到新默认；所有自定义的 1–8 个递增阈值及四图包导入均保持现值。审计记录包含包摘要、旧/新配置、保留的票数和预检相同格式的 `eggThresholds`。相同请求重试不重复应用；不同请求重复导入也不叠加票数、演员或 epoch。新建场次采用新默认，服务启动和部署不会自动执行导入或改写已有梯度。操作与备份命令见 [决赛海报包说明](docs/ACTOR_PACKS.md)。
 
 片尾参数范围：BPM 40–240，rhythm 为 `straight|half|double|swing`，hue 0–360，saturation 0–100，density 10–180，speed 0.1–4，offsetMs −60000–60000。
 
@@ -192,7 +192,7 @@
   "live": {
     "mode": "vote",
     "resultContestantId": null,
-    "eggThresholds": [10,30,60],
+    "eggThresholds": [10,30,60,80,100],
     "prizes": [],
     "raffle": null,
     "awards": {"currentId": null, "currentAward": null},

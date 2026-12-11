@@ -45,3 +45,6 @@
 @media(prefers-reduced-motion:reduce){.egg-variant-card{transition:none}}
 .actor-pack-panel{margin:18px 0;padding:20px;border:1px solid #dcb06d;border-radius:14px;background:#fff2cf}.actor-pack-panel h3{margin:3px 0;font-size:18px}.actor-pack-panel .panel-toolbar{margin-bottom:10px}.actor-pack-matches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:14px 0}.actor-pack-match{display:flex;align-items:center;gap:9px;padding:9px 11px;background:#fff9e9;border:1px solid #ecd8b8;border-radius:7px;font-size:12px}.actor-pack-match strong{overflow-wrap:anywhere;flex:1}.actor-pack-match span{color:#8f452a;font-size:10px}.actor-pack-match small{color:#96734c;font-size:10px;white-space:nowrap}.actor-pack-issue{grid-column:1/-1;color:#9e2119;font-size:12px;margin:4px 0}.actor-pack-panel>.fine-print{line-height:1.9;margin:14px 0}.actor-pack-panel>.button{margin-top:5px}
 @media(max-width:680px){.actor-pack-panel{padding:15px}.actor-pack-matches{grid-template-columns:1fr}}
+
+/* Six-level packs fit two rows on a wide console. */
+@media(min-width:1100px){.egg-variant-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
