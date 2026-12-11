@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-11T09:49:00Z",
+  "source": "https://vote.billfan.cn",
+  "sourceCodeCommit": "5aa4d831acc353529b3f1417d5a33749671314ed",
+  "activeSlug": "show-e13d592d",
+  "activeTitle": "旦口喜剧大赛决赛",
+  "files": [
+    {
+      "path": "default.zip",
+      "bytes": 324109,
+      "sha256": "a2e6c9188cd145eb348dcc4fd70da928af2ba7bb3100f52541bcc72d8419c577"
+    },
+    {
+      "path": "registry.json",
+      "bytes": 508,
+      "sha256": "bc1ad82831d1127f676d924c42c0b9052f69a9a3490d16611685eb753d630a4a"
+    },
+    {
+      "path": "show-1d8d0324.zip",
+      "bytes": 269926,
+      "sha256": "9897d37e5b49aaf6559ecc5fdd425bd847b905305041143d0ae5dfe45d640a7c"
+    },
+    {
+      "path": "show-cdb4bfba.zip",
+      "bytes": 5084,
+      "sha256": "33a7c4b8dcb289ad1c6c9296a69aeb3fddd2334d61d9d7ed23eeea0cf3602e84"
+    },
+    {
+      "path": "show-e13d592d.zip",
+      "bytes": 49186,
+      "sha256": "34669124299cd9974ad26cefbc060c5f24a8eb30d20e492369c1abb72990e1dd"
+    }
+  ],
+  "included": [
+    "registry.json",
+    "default.zip",
+    "show-cdb4bfba.zip",
+    "show-1d8d0324.zip",
+    "show-e13d592d.zip"
+  ],
+  "excluded": [
+    "管理员密码",
+    "签名密钥配置项",
+    "管理员 Cookie 与会话令牌",
+    "观众 token 与恢复链接",
+    "SQLite admin_sessions/tokens/request_dedupe 表",
+    "海报二进制运行时目录"
+  ],
+  "notes": [
+    "各场 ZIP 由线上管理员完整导出接口生成，包含 manifest.json、all-data.json 及完整 CSV。",
+    "ZIP 中保留观众昵称、弹幕、投票、观测时间线、服务端 HMAC 网络/指纹聚合和管理审计，用于保存本场可观测状态。",
+    "这是公开仓库中的审计/备份快照，不会被部署脚本自动导入；恢复前必须停服务并单独评估比快照更新的现场数据。"
+  ],
+  "encryption": {
+    "format": "tar.gz",
+    "cipher": "AES-256-CBC with PBKDF2-HMAC-SHA256",
+    "archive": "production-state.enc"
+  }
+}
