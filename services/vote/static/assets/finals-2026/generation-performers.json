@@ -1,0 +1,240 @@
+{
+  "method": "Built-in image_gen.imagegen, independent reference-based edit per actor and level",
+  "postProcessing": "WebP encoding and proportional scaling only; no programmatic content painting.",
+  "images": [
+    {
+      "actor": "尹思源",
+      "source": "2.png",
+      "level": 1,
+      "file": "yin-siyuan-egg-1.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for 尹思源. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, microphone and hands. Change only by adding a playful harmless egg-splat state ON the pictured performer. LIGHT level: one small cracked egg on the upper shoulder and just a few glossy yellow yolk and clear egg-white drips on the white T-shirt. Almost clean. Clearly a subtle visual state. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve the subject's expression, do not invent another person. Do not alter or obscure text or the name 尹思源 at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 185174,
+      "sha256": "12903c2b5863ccb1ce938717542a211170677dddbc28d127d4bbc4924f221045"
+    },
+    {
+      "actor": "尹思源",
+      "source": "2.png",
+      "level": 2,
+      "file": "yin-siyuan-egg-2.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for 尹思源. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, microphone and hands. Change only by adding a playful harmless egg-splat state ON the pictured performer. MEDIUM level: three to four distinct broken-egg splashes and glossy golden yolk drips across both shoulders and upper chest, a tiny shell fragment on hair. More messy and comical than light, still face completely visible. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve the subject's expression, do not invent another person. Do not alter or obscure text or the name 尹思源 at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 212936,
+      "sha256": "c0318f4b2c177ab03d834b6a61172f187032823986397058f41223c53978b807"
+    },
+    {
+      "actor": "尹思源",
+      "source": "2.png",
+      "level": 3,
+      "file": "yin-siyuan-egg-3.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for 尹思源. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, microphone and hands. Change only by adding a playful harmless egg-splat state ON the pictured performer. HEAVY level: exuberant slapstick egg shower aftermath, generous glossy golden yolk and egg-white streams across hair top, shoulders, white T-shirt and microphone hand, several harmless eggshell halves on shoulders; delightful comedy chaos. Keep eyes, nose, mouth and identity clearly visible. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve the subject's expression, do not invent another person. Do not alter or obscure text or the name 尹思源 at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 252952,
+      "sha256": "3bb9dafb69d2b6721c497e3a5fe8499f855a530fdcb095081b6d62afcf5f53ba"
+    },
+    {
+      "actor": "CY",
+      "source": "9.png",
+      "level": 1,
+      "file": "cy-egg-1.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for CY. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, microphone and hands. Subject: the same long black-haired performer with straight bangs and gray hooded top; keep both eyes completely clear and preserve makeup and facial identity. Change only by adding a playful harmless egg-splat state ON the pictured performer. LIGHT level: one small cracked egg on the upper shoulder and just a few glossy yellow yolk and clear egg-white drips on clothing/hair side. Almost clean. Clearly a subtle visual state. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve expression, do not invent another person. Do not alter or obscure text or the name CY at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 224828,
+      "sha256": "a0fb35f347572dc9ebbaceacb074ad377673b595fa000f747d44bcb2b7ebb502"
+    },
+    {
+      "actor": "CY",
+      "source": "9.png",
+      "level": 3,
+      "file": "cy-egg-3.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for CY. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, microphone and hands. Subject: the same long black-haired performer with straight bangs and gray hooded top; keep both eyes completely clear and preserve makeup and facial identity. Change only by adding a playful harmless egg-splat state ON the pictured performer. HEAVY level: exuberant slapstick egg shower aftermath, generous glossy golden yolk and egg-white streams across top of hair, both shoulders and clothing, several harmless eggshell halves on shoulders; delightful comedy chaos. Keep eyes, nose, mouth and identity clearly visible. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve expression, do not invent another person. Do not alter or obscure text or the name CY at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 298382,
+      "sha256": "65df0ffb61757e5899536719bb209cba00143d9a3d2364ca4f14853a7bc932b1"
+    },
+    {
+      "actor": "张熙尧",
+      "source": "3.png",
+      "level": 2,
+      "file": "zhang-xiyao-egg-2.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for 张熙尧. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, microphone and hands. Subject: the same bespectacled performer wearing a white top and holding a microphone; preserve the audience head in the foreground without putting eggs on that audience member. Change only by adding a playful harmless egg-splat state ON the pictured performer. MEDIUM level: three to four distinct broken-egg splashes and glossy golden yolk drips across both shoulders and upper chest, a tiny shell fragment on hair. More messy and comical than light; face completely visible. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve expression, do not invent another person. Do not alter or obscure text or the name 张熙尧 at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 206570,
+      "sha256": "db4ebdbdf69e0e0e4c06acb94ceb5940f502bb1a52737ce0cd5c45738f275679"
+    },
+    {
+      "actor": "张熙尧",
+      "source": "3.png",
+      "level": 3,
+      "file": "zhang-xiyao-egg-3.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for 张熙尧. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, microphone and hands. Subject: the same bespectacled performer wearing a white top and holding a microphone; preserve the audience head in the foreground without putting eggs on that audience member. Change only by adding a playful harmless egg-splat state ON the pictured performer. HEAVY level: exuberant slapstick egg shower aftermath, generous glossy golden yolk and egg-white streams across top of hair, both shoulders and clothing, several harmless eggshell halves on shoulders; delightful comedy chaos. Keep eyes, nose, mouth and identity clearly visible. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve expression, do not invent another person. Do not alter or obscure text or the name 张熙尧 at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 233710,
+      "sha256": "25740a93bc2abef8ee4506b709fdfdfadfcaed265dcc1975523a61669445b53f"
+    },
+    {
+      "actor": "CY",
+      "source": "9.png",
+      "level": 2,
+      "file": "cy-egg-2.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for CY. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, microphone and hands. Subject: the same long black-haired performer with straight bangs and gray hooded top; keep both eyes completely clear and preserve makeup and facial identity. Change only by adding a playful harmless egg-splat state ON the pictured performer. MEDIUM level: three to four distinct broken-egg splashes and glossy golden yolk drips across both shoulders and upper chest, a tiny shell fragment on hair. More messy and comical than light; face completely visible. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve expression, do not invent another person. Do not alter or obscure text or the name CY at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 263118,
+      "sha256": "57b35309653319d709861102fc95157bc0db903d1ff9c414e993d7dae6d7a3aa"
+    },
+    {
+      "actor": "张熙尧",
+      "source": "3.png",
+      "level": 1,
+      "file": "zhang-xiyao-egg-1.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for 张熙尧. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, microphone and hands. Subject: the same bespectacled performer wearing a white top and holding a microphone; preserve the audience head in the foreground without putting eggs on that audience member. Change only by adding a playful harmless egg-splat state ON the pictured performer. LIGHT level: one small cracked egg on the upper shoulder and just a few glossy yellow yolk and clear egg-white drips on clothing/hair side. Almost clean. Clearly a subtle visual state. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve expression, do not invent another person. Do not alter or obscure text or the name 张熙尧 at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 182550,
+      "sha256": "f8f0af8873835ae08386bb3df11c37d111fc6b7b0581242ed4b5c8188abf428a"
+    },
+    {
+      "actor": "美伊",
+      "source": "17.png",
+      "level": 3,
+      "file": "mei-yi-egg-3.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for 美伊. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, accessories and hands. Subject: the same performer with glasses, blue hat, blue coat and scarf, making a V sign, maintain exact original face, hat, and hand pose. Change only by adding a playful harmless egg-splat state ON the pictured performer. HEAVY level: exuberant slapstick egg shower aftermath, generous glossy golden yolk and egg-white streams across top of hair or hat, both shoulders and clothing, several harmless eggshell halves on shoulders; delightful comedy chaos. Keep eyes, nose, mouth and identity clearly visible. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve expression, do not invent another person. Do not alter or obscure text or the name 美伊 at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 292054,
+      "sha256": "47553e4f0e0c699b3483f11d5d9395a35442d5be2ec39ae775ba8e269312af0c"
+    },
+    {
+      "actor": "李鹏飞",
+      "source": "14.png",
+      "level": 3,
+      "file": "li-pengfei-egg-3.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for 李鹏飞. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, accessories and hands. Subject: the same curly-haired performer with glasses wearing the plaid shirt, maintain the exact original face and pose. Change only by adding a playful harmless egg-splat state ON the pictured performer. HEAVY level: exuberant slapstick egg shower aftermath, generous glossy golden yolk and egg-white streams across top of hair or hat, both shoulders and clothing, several harmless eggshell halves on shoulders; delightful comedy chaos. Keep eyes, nose, mouth and identity clearly visible. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve expression, do not invent another person. Do not alter or obscure text or the name 李鹏飞 at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 270782,
+      "sha256": "5853842527a76141324ba1dab01b8782a8b1c3709a228b33b283e76e421a41e7"
+    },
+    {
+      "actor": "车雨蒙",
+      "source": "15.png",
+      "level": 3,
+      "file": "che-yumeng-egg-3.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for 车雨蒙. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, accessories and hands. Subject: the same performer with glasses, white shirt, black tie, long dark hair, maintain exact original face and pose. Change only by adding a playful harmless egg-splat state ON the pictured performer. HEAVY level: exuberant slapstick egg shower aftermath, generous glossy golden yolk and egg-white streams across top of hair or hat, both shoulders and clothing, several harmless eggshell halves on shoulders; delightful comedy chaos. Keep eyes, nose, mouth and identity clearly visible. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve expression, do not invent another person. Do not alter or obscure text or the name 车雨蒙 at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 252420,
+      "sha256": "998e414732804f28af358c79c19aead0b1609f18785f102af1ee525c88f15e18"
+    },
+    {
+      "actor": "美伊",
+      "source": "17.png",
+      "level": 1,
+      "file": "mei-yi-egg-1.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for 美伊. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, accessories and hands. Subject: the same performer with glasses, blue hat, blue coat and scarf, making a V sign, maintain exact original face, hat, and hand pose. Change only by adding a playful harmless egg-splat state ON the pictured performer. LIGHT level: one small cracked egg on the upper shoulder and just a few glossy yellow yolk and clear egg-white drips on clothing/hair side. Almost clean. Clearly a subtle visual state. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve expression, do not invent another person. Do not alter or obscure text or the name 美伊 at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 220646,
+      "sha256": "a45643ad141a9fa74cc14f472548b2df7ae0fd8e870e1e196f18b711a0316729"
+    },
+    {
+      "actor": "车雨蒙",
+      "source": "15.png",
+      "level": 1,
+      "file": "che-yumeng-egg-1.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for 车雨蒙. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, accessories and hands. Subject: the same performer with glasses, white shirt, black tie, long dark hair, maintain exact original face and pose. Change only by adding a playful harmless egg-splat state ON the pictured performer. LIGHT level: one small cracked egg on the upper shoulder and just a few glossy yellow yolk and clear egg-white drips on clothing/hair side. Almost clean. Clearly a subtle visual state. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve expression, do not invent another person. Do not alter or obscure text or the name 车雨蒙 at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 188516,
+      "sha256": "220861eb7c2ab9fe2aa67a0fb9bc7b9764f7f5e4dd832dba514346a31601b667"
+    },
+    {
+      "actor": "李鹏飞",
+      "source": "14.png",
+      "level": 2,
+      "file": "li-pengfei-egg-2.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for 李鹏飞. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, accessories and hands. Subject: the same curly-haired performer with glasses wearing the plaid shirt, maintain the exact original face and pose. Change only by adding a playful harmless egg-splat state ON the pictured performer. MEDIUM level: three to four distinct broken-egg splashes and glossy golden yolk drips across both shoulders and upper chest, a tiny shell fragment on hair or hat. More messy and comical than light; face completely visible. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve expression, do not invent another person. Do not alter or obscure text or the name 李鹏飞 at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 245314,
+      "sha256": "720f999190b6baf7f506fc404f82d06861879f582fed237da8da21f2af0ab36f"
+    },
+    {
+      "actor": "美伊",
+      "source": "17.png",
+      "level": 2,
+      "file": "mei-yi-egg-2.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for 美伊. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, accessories and hands. Subject: the same performer with glasses, blue hat, blue coat and scarf, making a V sign, maintain exact original face, hat, and hand pose. Change only by adding a playful harmless egg-splat state ON the pictured performer. MEDIUM level: three to four distinct broken-egg splashes and glossy golden yolk drips across both shoulders and upper chest, a tiny shell fragment on hair or hat. More messy and comical than light; face completely visible. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve expression, do not invent another person. Do not alter or obscure text or the name 美伊 at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 252614,
+      "sha256": "1cf7509df98699d12f198c4051b11d9e6e9276abbbca5c5a1d1dca1349e67ace"
+    },
+    {
+      "actor": "车雨蒙",
+      "source": "15.png",
+      "level": 2,
+      "file": "che-yumeng-egg-2.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for 车雨蒙. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, accessories and hands. Subject: the same performer with glasses, white shirt, black tie, long dark hair, maintain exact original face and pose. Change only by adding a playful harmless egg-splat state ON the pictured performer. MEDIUM level: three to four distinct broken-egg splashes and glossy golden yolk drips across both shoulders and upper chest, a tiny shell fragment on hair or hat. More messy and comical than light; face completely visible. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve expression, do not invent another person. Do not alter or obscure text or the name 车雨蒙 at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 215964,
+      "sha256": "11fa5d4200f2584527cb5b86265d79534387f6923a9edc91f7195fa05778304d"
+    },
+    {
+      "actor": "李鹏飞",
+      "source": "14.png",
+      "level": 1,
+      "file": "li-pengfei-egg-1.webp",
+      "prompt": "Use case: precise-object-edit. Asset type: complete vertical comedy event poster, production web asset. Edit target: the attached original poster for 李鹏飞. Preserve the EXACT original poster design, all Chinese and English text, every name and logo, the layout, framing, aspect ratio, existing background, facial identity, age, body, clothes, pose, accessories and hands. Subject: the same curly-haired performer with glasses wearing the plaid shirt, maintain the exact original face and pose. Change only by adding a playful harmless egg-splat state ON the pictured performer. LIGHT level: one small cracked egg on the upper shoulder and just a few glossy yellow yolk and clear egg-white drips on clothing/hair side. Almost clean. Clearly a subtle visual state. Style: high-quality photoreal egg material integrated with the original photo, warm yellow matching the red/yellow comedy event graphics. Preserve expression, do not invent another person. Do not alter or obscure text or the name 李鹏飞 at the bottom, no new writing, no count numbers, no additional people, no injury, no blood. Keep the whole poster edge-to-edge without cropping.",
+      "dimensions": [
+        1055,
+        1491
+      ],
+      "bytes": 216812,
+      "sha256": "4c1f3b3f16754a86d573deb0075861e285101250b84c1540a1d596091b3137f1"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
-import {VoteClient, storedPreference, setPreference} from './api.js?v=7';
-import {$, $$, node, button, toast, timeText, voteStatus, showStatus, errorMessage, setupModals, openModal, closeModal, renderConnection} from './ui.js?v=7';
-import {LiveMobile} from './mobile-live.js?v=7';
-import {feedback} from './effects.js?v=7';
+import {VoteClient, storedPreference, setPreference} from './api.js?v=8';
+import {$, $$, node, button, toast, timeText, voteStatus, showStatus, errorMessage, setupModals, openModal, closeModal, renderConnection} from './ui.js?v=8';
+import {LiveMobile} from './mobile-live.js?v=8';
+import {feedback} from './effects.js?v=8';
 
 const client = new VoteClient();
 const page = document.body.dataset.page;

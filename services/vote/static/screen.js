@@ -1,6 +1,7 @@
-import {VoteClient, requestId} from './api.js?v=7';
-import {Starfield, finaleTime, loadFinaleCues} from './finale.js?v=7';
-import {applyPortrait} from './portrait.js?v=7';
+import {VoteClient, requestId} from './api.js?v=8';
+import {Starfield, finaleTime, loadFinaleCues} from './finale.js?v=8';
+import {applyPortrait} from './portrait.js?v=8';
+import {eggLevel, hasEggArtwork, applyEggArtwork} from './egg-art.js?v=8';
 
 const $ = selector => document.querySelector(selector);
 const make = (tag, className = '', text) => {const e=document.createElement(tag);e.className=className;if(text!==undefined)e.textContent=String(text);return e;};
@@ -85,22 +86,36 @@ function countTo(target){
 }
 function renderResult(){
   const current=client.state.contestants?.find(c=>c.id===live().resultContestantId)||actor();
-  if(!current){$('#result-name').textContent='等待导师结果';$('#result-waiting').hidden=false;$('#egg-count').textContent='—';return;}
+  if(!current){
+    cancelAnimationFrame(scoreFrame);resultKey='';resultActorId='';
+    $('#result-name').textContent='等待导师结果';$('#result-waiting').hidden=false;$('#egg-count').textContent='—';
+    $('#result-artwork').hidden=true;$('#comic-performer').hidden=true;$('#result-level-badge').hidden=true;
+    $('#egg-level-title').textContent='快乐已经送达，即将为你揭晓。';return;
+  }
   $('#result-name').textContent=current.name;
+  $('#result-name').classList.toggle('long-name',Array.from(current.name||'').length>10);
   const published=current.published&&current.votes!==null&&current.votes!==undefined;
   $('#result-waiting').hidden=published;
   const count=published?Math.max(0,Number(current.votes)||0):0;
-  const thresholds=(live().eggThresholds||[10,30,60]).filter(n=>Number.isFinite(Number(n))).map(Number).sort((a,b)=>a-b);
-  const grade=thresholds.filter(n=>count>=n).length;
-  const level=Math.min(3,grade);
-  const key=[current.id,count,published,grade,current.posterUrl,JSON.stringify(current.posterFace)].join(':');
+  const {grade,level,label,caption}=eggLevel(count,live().eggThresholds);
+  const artwork=hasEggArtwork(current);
+  const key=JSON.stringify([client.showSlug,client.state.streamId,current.id,current.name,count,published,grade,level,current.posterUrl,current.portraitUrl,current.posterFace,current.eggVariants]);
   if(key===resultKey)return;resultKey=key;
-  if(resultActorId!==current.id){resultActorId=current.id;$('#egg-count').textContent='0';}
+  const actorKey=[client.showSlug,current.id].join(':');
+  if(resultActorId!==actorKey){resultActorId=actorKey;$('#egg-count').textContent='0';}
   frame.dataset.eggLevel=String(level);frame.style.setProperty('--egg-heat',String(44-grade*2));if(published)countTo(count);else{$('#egg-count').textContent='—';cancelAnimationFrame(scoreFrame);}
-  $('#egg-level-title').textContent=published?['一颗颗喜欢，全部接住。','快乐开花，鸡蛋雨来啦！','全场热爱，正在沸腾。','今晚，你是鸡蛋宇宙的中心！'][level]:'快乐已经送达，即将为你揭晓。';
+  $('#egg-level-title').textContent=published?caption:'快乐已经送达，即将为你揭晓。';
+  $('#result-level-badge').textContent=label;$('#result-level-badge').hidden=!published;
+  $('#result-artwork').hidden=!artwork;$('#comic-performer').hidden=artwork;
+  if(artwork){
+    applyEggArtwork($('#result-art-image'),current,level);
+    $('#result-art-label').textContent=published?label:'等待揭晓';
+    $('#result-art-name').textContent=current.name;
+    replay($('#result-artwork'),'art-reveal');
+  }
   applyPortrait($('#result-face'),current);
   const environment=$('#egg-environment');environment.replaceChildren();
-  if(!published||!count)return;
+  if(!published||!count||artwork)return;
   // Every splat belongs to the clipped torso, so none can land in the scenery.
   // The number is represented by the counter; cap decoration for distant readability.
   const amount=Math.min(count,24,3+grade*6);

@@ -1,7 +1,8 @@
-import {$, node, toast, errorMessage} from './ui.js?v=7';
-import {MotionInput} from './motion.js?v=7';
-import {applyPortrait} from './portrait.js?v=7';
-import {feedback, reduceMotion} from './effects.js?v=7';
+import {$, node, toast, errorMessage} from './ui.js?v=8';
+import {MotionInput} from './motion.js?v=8';
+import {applyPortrait} from './portrait.js?v=8';
+import {feedback, reduceMotion} from './effects.js?v=8';
+import {eggLevel, applyEggArtwork} from './egg-art.js?v=8';
 
 const motionMessages = {
   idle: '点击启用体感，跟着现场一起动起来。', checking: '请允许访问动作与方向，然后轻轻晃动测试。',
@@ -29,6 +30,13 @@ export class LiveMobile {
     this.panel.innerHTML = `
       <header class="interaction-heading"><span class="interaction-brand">旦口 · LIVE</span><button class="live-nickname" type="button">我的昵称</button></header>
       <section class="live-wait live-view" data-view="wait" hidden><span class="live-orbit" aria-hidden="true">✳</span><p class="eyebrow">A LITTLE BREAK. MORE LAUGHS.</p><h1>好戏，还在继续。</h1><p class="wait-message">跟着主持人的节奏，一起等待下一份快乐。</p><img src="/assets/mascot-sign.jpg" alt="旦口吉祥物" width="130" height="150"></section>
+      <section class="mentor-result-mobile live-view" data-view="result" hidden aria-labelledby="phone-result-name">
+        <p class="eyebrow">ALL YOUR LOVE, IN EGGS.</p><p class="phone-result-kicker">导师谢幕 · 快乐认证</p>
+        <h1 id="phone-result-name">等待导师结果</h1>
+        <div class="phone-result-score" aria-live="polite"><strong class="phone-egg-count">—</strong><span>颗鸡蛋</span></div>
+        <figure class="phone-result-art"><img class="phone-result-image" alt="导师谢幕状态" decoding="async"><figcaption class="phone-result-level">等待揭晓</figcaption></figure>
+        <p class="phone-result-caption">快乐已经送达，即将为你揭晓。</p><p class="phone-result-note">谢谢你，让今晚如此好笑。</p>
+      </section>
       <section class="raffle-mobile live-view" data-view="raffle" hidden>
         <div class="raffle-heading"><p class="eyebrow">SWIM TOWARD YOUR LUCK</p><h1 class="raffle-prize">快乐，游向你。</h1><p class="raffle-description"></p></div>
         <div class="raffle-clock"><span>距离揭晓</span><strong class="raffle-seconds">—</strong><span>秒</span><span class="raffle-people"></span></div>
@@ -508,7 +516,7 @@ export class LiveMobile {
     this.updateFinaleControls();
     try {
       if (!this.starfield) {
-        this.finaleImport ||= import('./finale.js?v=7');
+        this.finaleImport ||= import('./finale.js?v=8');
         const {Starfield} = await this.finaleImport;
         if (this.mode !== 'finale' || document.hidden) return;
         this.starfield ||= new Starfield($('.phone-stars', this.panel), {mobile: true, seed: this.client.state?.me?.id || 'audience'});
@@ -524,6 +532,24 @@ export class LiveMobile {
     $('.finale-tools .motion-status', this.panel).textContent = this.sensor.status === 'idle' ? '开启晃动感应，让星光随着你的手轻轻流动。' :
       this.sensor.status === 'ready' ? '晃动感应已就绪 · 一起轻轻摇摆' : motionMessages[this.sensor.status] || motionMessages.idle;
     if (this.mode === 'finale' && ['denied', 'unsupported', 'no-data', 'insecure'].includes(this.sensor.status)) this.revealFinaleControls();
+  }
+  renderMentorResult() {
+    const state = this.client.state, live = state?.live || {};
+    const current = state?.contestants?.find(c => c.id === live.resultContestantId) || this.contestant();
+    const panel = $('.mentor-result-mobile', this.panel);
+    const published = Boolean(current?.published && current.votes !== null && current.votes !== undefined);
+    const result = eggLevel(published ? current.votes : 0, live.eggThresholds);
+    const key = JSON.stringify([this.client.showSlug, this.client.contextEpoch, state?.streamId, current, published, result.level]);
+    if (key === this.resultKey) return;
+    this.resultKey = key;
+    panel.dataset.eggLevel = String(result.level);
+    $('#phone-result-name', panel).textContent = current?.name || '等待导师结果';
+    $('.phone-egg-count', panel).textContent = published ? result.count.toLocaleString('zh-CN') : '—';
+    $('.phone-result-art', panel).hidden = !current;
+    if (current) applyEggArtwork($('.phone-result-image', panel), current, result.level);
+    $('.phone-result-level', panel).textContent = published ? result.label : '等待揭晓';
+    $('.phone-result-caption', panel).textContent = published ? result.caption : '快乐已经送达，即将为你揭晓。';
+    feedback($('.phone-result-art', panel), 'enter', {duration: 500});
   }
   render() {
     const state = this.client.state; if (!state) return;
@@ -541,7 +567,7 @@ export class LiveMobile {
     this.panel.hidden = mode === 'vote';
     document.body.classList.toggle('live-takeover', mode !== 'vote');
     document.body.classList.toggle('finale-takeover', mode === 'finale');
-    this.panel.querySelectorAll('.live-view').forEach(section => { section.hidden = section.dataset.view !== (['raffle','finale'].includes(mode) ? mode : 'wait'); });
+    this.panel.querySelectorAll('.live-view').forEach(section => { section.hidden = section.dataset.view !== (mode === 'mentor_result' ? 'result' : ['raffle','finale'].includes(mode) ? mode : 'wait'); });
     if (changedMode) {
       const view = mode === 'vote' ? $('.ticket') || $('.players-list') : this.panel.querySelector('.live-view:not([hidden])');
       feedback(view, 'enter', {duration: 480});
@@ -549,6 +575,7 @@ export class LiveMobile {
     $('.live-nickname', this.panel).textContent = (state.me?.username || '我的昵称') + ' · 修改';
     $('.wait-message', this.panel).textContent = mode === 'mentor_result' ? '导师的快乐认证已经送到，请看现场大屏！' : '跟着主持人的节奏，一起等待下一份快乐。';
     this.renderMentor();
+    if (mode === 'mentor_result') this.renderMentorResult();
     this.sensor.setActive(isMentor(this.contestant()) && mode === 'vote' || ['raffle','finale'].includes(mode));
     if (mode === 'raffle') this.renderRaffle();
     if (mode === 'finale') this.renderFinale();

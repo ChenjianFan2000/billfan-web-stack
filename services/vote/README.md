@@ -20,6 +20,8 @@
 
 已加入不带示例的“xxx的xxx”昵称设置与后台退回、完整竖版演员海报和真实头像裁切、收势后播放的导师砸蛋回放、从等概率到严格排名的连续抽奖滑条、附带歌曲节奏分析的手机星空，以及全屏电脑大屏、固定片头/片尾媒体和音控台。现场首页集中提供开锁票、公布、导师揭晓、抽奖指定并开奖、片头切换、音频控制和片尾播放；手机星空跟随片尾实际起播。手机与大屏跟随后台切换模式。**完整操作、更新部署、200 人负载测试和实机验收边界见 [现场互动说明](LIVE_SHOW.md)。** 固定媒体安装在服务器持久目录，不上传到 GitHub。
 
+2026 决赛素材包提供 13 位演员的完整原海报及四档鸡蛋状态图，包含猫、水母、双人组合等主体。决赛后台可先预检姓名匹配，再将演员原地设为导师并导入素材；也可使用默认只读预检、应用前保存完整 ZIP 备份的命令行工具。原有票数、顺序及现场状态保持，部署和服务启动不会自动执行导入。操作、数据保留规则与回归范围见 [决赛海报包说明](docs/ACTOR_PACKS.md)。
+
 ### 场次管理与调查导出
 
 管理页顶部“场次管理”可创建场次，只需填写名称；入口路径可选，留空自动生成 show- 加 8 位随机十六进制字符，重试同一成功请求返回原路径。也可自填，例如“周五开放麦”和 friday-1106。创建后进入新场次的管理页面，但首页入口不变；点击“设为首页场次”并确认后，访问 /、/players 的观众会进入该场次，已打开首页的观众也会自动跟随。选择“当前管理场次”只是切换后台操作对象。
@@ -305,8 +307,8 @@ VOTE_ALLOWED_ORIGINS=http://localhost:8020,http://127.0.0.1:8020 \
 测试与脚本语法检查：
 
 ```bash
-.venv-vote/bin/python -m pytest tests/test_vote.py tests/test_vote_shows.py tests/test_vote_live.py -q
-node --test tests/vote_client.test.mjs tests/vote_motion.test.mjs tests/vote_finale.test.mjs
+.venv-vote/bin/python -m pytest tests/test_vote.py tests/test_vote_shows.py tests/test_vote_live.py tests/test_vote_actor_packs.py -q
+node --test tests/vote_client.test.mjs tests/vote_motion.test.mjs tests/vote_finale.test.mjs tests/vote_egg_art.test.mjs
 bash -n scripts/deploy/deploy_vote.sh scripts/deploy/verify_vote.sh
 ```
 

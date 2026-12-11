@@ -32,6 +32,13 @@ function safeSource(value, fallback) {
 function renderPortrait(image) {
   const settings = portraits.get(image);
   if (!settings) return;
+  if (settings.full) {
+    Object.assign(image.style, {
+      position: 'absolute', width: '100%', height: '100%', left: '0', top: '0',
+      maxWidth: 'none', maxHeight: 'none', objectFit: 'contain', objectPosition: 'center', transform: 'none',
+    });
+    return;
+  }
   const geometry = portraitGeometry(image.naturalWidth, image.naturalHeight, settings.face);
   Object.assign(image.style, {
     position: 'absolute', width: geometry.width + '%', height: geometry.height + '%',
@@ -46,20 +53,26 @@ export function applyPortrait(image, actor = {}, fallback = '/assets/mascot-sign
     image.addEventListener('load', () => renderPortrait(image));
     image.addEventListener('error', () => {
       const settings = portraits.get(image);
-      if (settings && image.src !== settings.fallback) {
-        portraits.set(image, {...settings, face: {x: 50, y: 40, scale: 1}});
-        image.src = settings.fallback;
-      }
+      const next = settings?.remaining.shift();
+      if (!next) return;
+      Object.assign(settings, next); image.src = next.source; renderPortrait(image);
     });
   }
-  const source = safeSource(actor.posterUrl, fallback);
-  const hasPoster = Boolean(actor.posterUrl) && source !== new URL(fallback, location.origin).href;
-  portraits.set(image, {
-    face: hasPoster ? {...actor.posterFace} : {x: 50, y: 40, scale: 1},
-    fallback: new URL(fallback, location.origin).href,
-  });
-  if (image.getAttribute('src') !== source) image.src = source;
+  const fallbackSource = new URL(fallback, location.origin).href;
+  const poster = safeSource(actor.posterUrl, fallback), portrait = actor.portraitUrl ? safeSource(actor.portraitUrl, fallback) : '';
+  const hasPoster = Boolean(actor.posterUrl) && poster !== fallbackSource;
+  const hasPortrait = Boolean(portrait) && portrait !== fallbackSource;
+  const source = hasPortrait ? portrait : poster;
+  const face = hasPoster ? {...actor.posterFace} : {x: 50, y: 40, scale: 1};
+  const key = JSON.stringify([source, poster, face, hasPortrait]);
+  if (portraits.get(image)?.key !== key) {
+    const remaining = [];
+    if (hasPortrait && hasPoster && portrait !== poster) remaining.push({source: poster, face, full: false});
+    if (source !== fallbackSource) remaining.push({source: fallbackSource, face: {x: 50, y: 40, scale: 1}, full: true});
+    portraits.set(image, {key, face, full: hasPortrait, remaining});
+    if (image.getAttribute('src') !== source) image.src = source;
+  }
   image.alt = actor.name ? actor.name + '的头像' : '人物头像';
-  image.dataset.portrait = hasPoster ? 'poster' : 'fallback';
+  image.dataset.portrait = hasPortrait ? 'portrait' : hasPoster ? 'poster' : 'fallback';
   renderPortrait(image);
 }

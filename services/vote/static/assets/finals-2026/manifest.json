@@ -1,0 +1,295 @@
+{
+  "schemaVersion": 1,
+  "id": "finals-2026",
+  "showSlug": "show-e13d592d",
+  "title": "2026旦口喜剧大赛决赛海报",
+  "sourceArchive": "2026旦口喜剧大赛海报.zip",
+  "sourceArchiveSha256": "1496753f3d9e8ba7906135ede30f8b1387d8277c5a04ed3f92c087e6838821e8",
+  "defaultRole": "mentor",
+  "defaultEggThresholds": [
+    10,
+    30,
+    60
+  ],
+  "variantLabels": [
+    "原貌登场",
+    "初见蛋花",
+    "蛋花满身",
+    "全场蛋王"
+  ],
+  "actors": [
+    {
+      "name": "尹思源",
+      "aliases": [],
+      "role": "mentor",
+      "poster": "yin-siyuan.webp",
+      "eggVariants": [
+        "yin-siyuan.webp",
+        "yin-siyuan-egg-1.webp",
+        "yin-siyuan-egg-2.webp",
+        "yin-siyuan-egg-3.webp"
+      ],
+      "posterFace": {
+        "x": 54.5,
+        "y": 29,
+        "scale": 2.15
+      },
+      "sourceFile": "2.png",
+      "subject": "single-person",
+      "team": "贺舒怀战队",
+      "framing": "完整头部和少量肩部"
+    },
+    {
+      "name": "张熙尧",
+      "aliases": [],
+      "role": "mentor",
+      "poster": "zhang-xiyao.webp",
+      "eggVariants": [
+        "zhang-xiyao.webp",
+        "zhang-xiyao-egg-1.webp",
+        "zhang-xiyao-egg-2.webp",
+        "zhang-xiyao-egg-3.webp"
+      ],
+      "posterFace": {
+        "x": 53,
+        "y": 27.5,
+        "scale": 2.2
+      },
+      "sourceFile": "3.png",
+      "subject": "single-person",
+      "team": "贺舒怀战队",
+      "framing": "完整头部；避开前景观众后脑"
+    },
+    {
+      "name": "CY",
+      "aliases": [],
+      "role": "mentor",
+      "poster": "cy.webp",
+      "eggVariants": [
+        "cy.webp",
+        "cy-egg-1.webp",
+        "cy-egg-2.webp",
+        "cy-egg-3.webp"
+      ],
+      "posterFace": {
+        "x": 55.5,
+        "y": 33.5,
+        "scale": 1.9
+      },
+      "sourceFile": "9.png",
+      "subject": "single-person",
+      "team": "小心地滑战队",
+      "framing": "近景面部与刘海"
+    },
+    {
+      "name": "张玮",
+      "aliases": [],
+      "role": "mentor",
+      "poster": "zhang-wei.webp",
+      "eggVariants": [
+        "zhang-wei.webp",
+        "zhang-wei-egg-1.webp",
+        "zhang-wei-egg-2.webp",
+        "zhang-wei-egg-3.webp"
+      ],
+      "posterFace": {
+        "x": 55.5,
+        "y": 34.5,
+        "scale": 1.85
+      },
+      "sourceFile": "11.png",
+      "subject": "cat",
+      "team": "院长战队",
+      "framing": "猫耳、面部与胸前毛发"
+    },
+    {
+      "name": "水母",
+      "aliases": [],
+      "role": "mentor",
+      "poster": "shui-mu.webp",
+      "eggVariants": [
+        "shui-mu.webp",
+        "shui-mu-egg-1.webp",
+        "shui-mu-egg-2.webp",
+        "shui-mu-egg-3.webp"
+      ],
+      "posterFace": {
+        "x": 51,
+        "y": 47,
+        "scale": 1.27
+      },
+      "sourceFile": "13.png",
+      "subject": "mascot",
+      "team": "院长战队",
+      "framing": "水母完整身体与触手"
+    },
+    {
+      "name": "李鹏飞",
+      "aliases": [],
+      "role": "mentor",
+      "poster": "li-pengfei.webp",
+      "eggVariants": [
+        "li-pengfei.webp",
+        "li-pengfei-egg-1.webp",
+        "li-pengfei-egg-2.webp",
+        "li-pengfei-egg-3.webp"
+      ],
+      "posterFace": {
+        "x": 52,
+        "y": 33.5,
+        "scale": 1.85
+      },
+      "sourceFile": "14.png",
+      "subject": "single-person",
+      "team": "院长战队",
+      "framing": "卷发完整轮廓、眼镜与面部"
+    },
+    {
+      "name": "车雨蒙",
+      "aliases": [],
+      "role": "mentor",
+      "poster": "che-yumeng.webp",
+      "eggVariants": [
+        "che-yumeng.webp",
+        "che-yumeng-egg-1.webp",
+        "che-yumeng-egg-2.webp",
+        "che-yumeng-egg-3.webp"
+      ],
+      "posterFace": {
+        "x": 51,
+        "y": 30.5,
+        "scale": 2.1
+      },
+      "sourceFile": "15.png",
+      "subject": "single-person",
+      "team": "院长战队",
+      "framing": "完整头部、眼镜与衣领"
+    },
+    {
+      "name": "美伊",
+      "aliases": [],
+      "role": "mentor",
+      "poster": "mei-yi.webp",
+      "eggVariants": [
+        "mei-yi.webp",
+        "mei-yi-egg-1.webp",
+        "mei-yi-egg-2.webp",
+        "mei-yi-egg-3.webp"
+      ],
+      "posterFace": {
+        "x": 54,
+        "y": 33,
+        "scale": 1.95
+      },
+      "sourceFile": "17.png",
+      "subject": "single-person",
+      "team": "苏关月战队",
+      "framing": "蓝帽、头发、眼镜与面部"
+    },
+    {
+      "name": "苏关月",
+      "aliases": [],
+      "role": "mentor",
+      "poster": "su-guanyue.webp",
+      "eggVariants": [
+        "su-guanyue.webp",
+        "su-guanyue-egg-1.webp",
+        "su-guanyue-egg-2.webp",
+        "su-guanyue-egg-3.webp"
+      ],
+      "posterFace": {
+        "x": 48,
+        "y": 25.4,
+        "scale": 2.35
+      },
+      "sourceFile": "19.png",
+      "subject": "single-person",
+      "team": null,
+      "framing": "完整头部与衣领"
+    },
+    {
+      "name": "贺舒怀",
+      "aliases": [],
+      "role": "mentor",
+      "poster": "he-shuhuai.webp",
+      "eggVariants": [
+        "he-shuhuai.webp",
+        "he-shuhuai-egg-1.webp",
+        "he-shuhuai-egg-2.webp",
+        "he-shuhuai-egg-3.webp"
+      ],
+      "posterFace": {
+        "x": 51,
+        "y": 35.5,
+        "scale": 1.65
+      },
+      "sourceFile": "20.png",
+      "subject": "single-person",
+      "team": null,
+      "framing": "低头姿势和头发轮廓；保留部分剪刀手"
+    },
+    {
+      "name": "院长",
+      "aliases": [],
+      "role": "mentor",
+      "poster": "yuanzhang.webp",
+      "eggVariants": [
+        "yuanzhang.webp",
+        "yuanzhang-egg-1.webp",
+        "yuanzhang-egg-2.webp",
+        "yuanzhang-egg-3.webp"
+      ],
+      "posterFace": {
+        "x": 51,
+        "y": 27,
+        "scale": 2.15
+      },
+      "sourceFile": "21.png",
+      "subject": "single-person",
+      "team": null,
+      "framing": "完整头部、眼镜与上部话筒"
+    },
+    {
+      "name": "小心地滑",
+      "aliases": [],
+      "role": "mentor",
+      "poster": "xiaoxindihua.webp",
+      "eggVariants": [
+        "xiaoxindihua.webp",
+        "xiaoxindihua-egg-1.webp",
+        "xiaoxindihua-egg-2.webp",
+        "xiaoxindihua-egg-3.webp"
+      ],
+      "posterFace": {
+        "x": 53,
+        "y": 37,
+        "scale": 1.45
+      },
+      "sourceFile": "22.png",
+      "subject": "duo",
+      "team": null,
+      "framing": "双人头部同时完整入框，保留上半身互动"
+    },
+    {
+      "name": "范建",
+      "aliases": [],
+      "role": "mentor",
+      "poster": "fan-jian.webp",
+      "eggVariants": [
+        "fan-jian.webp",
+        "fan-jian-egg-1.webp",
+        "fan-jian-egg-2.webp",
+        "fan-jian-egg-3.webp"
+      ],
+      "posterFace": {
+        "x": 54,
+        "y": 43.5,
+        "scale": 1.1
+      },
+      "sourceFile": "24.png",
+      "subject": "person-and-cat",
+      "team": null,
+      "framing": "人物头部、抱猫动作与整只猫尽量共同入框"
+    }
+  ]
+}

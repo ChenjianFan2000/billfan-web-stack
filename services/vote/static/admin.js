@@ -1,7 +1,7 @@
-import {VoteClient} from './api.js?v=7';
-import {$,$$,node,button,toast,timeText,dateText,voteStatus,showStatus,errorMessage,setupModals,openModal,closeModal,renderConnection} from './ui.js?v=7';
-import {initAdminLive} from './admin-live.js?v=7';
-import {applyPortrait} from './portrait.js?v=7';
+import {VoteClient} from './api.js?v=8';
+import {$,$$,node,button,toast,timeText,dateText,voteStatus,showStatus,errorMessage,setupModals,openModal,closeModal,renderConnection} from './ui.js?v=8';
+import {initAdminLive} from './admin-live.js?v=8';
+import {applyPortrait} from './portrait.js?v=8';
 
 const client=new VoteClient(true);
 let busy=false, selected=new Set(), activeTab='lineup', confirmedAction=null;
@@ -13,7 +13,7 @@ setupModals();
 const contestants=()=>client.state?.contestants||[];
 const getContestant=id=>contestants().find(c=>c.id===id);
 const current=()=>getContestant(client.state?.currentId);
-const actionNames={upsert_contestant:'保存选手',import_contestants:'批量导入',remove_contestant:'删除选手',select:'切换当前选手',open:'开启投票',lock:'锁定投票',lock_all:'全部锁票',set_status:'修改演出状态',publish:'调整票数展示',adjust:'调整票数',message:'管理员弹幕',delete_message:'删除弹幕',ban:'调整发言权限',settings:'修改活动设置',live_mode:'切换全场画面',live_settings:'设置鸡蛋画面梯度',nickname_review:'审核观众昵称',raffle_prize:'保存抽奖奖种',raffle_delete_prize:'删除奖种',raffle_start:'开始游泳抽奖',raffle_select:'指定获奖名单',raffle_finish:'结束抽奖',finale_settings:'调整片尾曲星空',finale_transport:'控制片尾曲播放',audio_transport:'音控台控制'};
+const actionNames={apply_actor_pack:'导入决赛海报与导师状态',upsert_contestant:'保存选手',import_contestants:'批量导入',remove_contestant:'删除选手',select:'切换当前选手',open:'开启投票',lock:'锁定投票',lock_all:'全部锁票',set_status:'修改演出状态',publish:'调整票数展示',adjust:'调整票数',message:'管理员弹幕',delete_message:'删除弹幕',ban:'调整发言权限',settings:'修改活动设置',live_mode:'切换全场画面',live_settings:'设置鸡蛋画面梯度',nickname_review:'审核观众昵称',raffle_prize:'保存抽奖奖种',raffle_delete_prize:'删除奖种',raffle_start:'开始游泳抽奖',raffle_select:'指定获奖名单',raffle_finish:'结束抽奖',finale_settings:'调整片尾曲星空',finale_transport:'控制片尾曲播放',audio_transport:'音控台控制'};
 
 function updateBusy(){
   $('#show-select').disabled=busy||showBusy||posterBusy;
@@ -106,6 +106,9 @@ function renderContestants(force=false){
     info.append(title,node('p','',(c.group||'未分组')+' · '+showStatus(c)+' · '+voteStatus(c)+' · '+(c.published?'已公布票数':'票数隐藏')));
     const actions=node('div','admin-row-actions');
     actions.append(button('编辑','button compact',()=>editContestant(c)));
+    if(c.role==='mentor'){
+      const preview=button('预览谢幕','button compact',()=>liveControls?.previewActor(c.id));preview.dataset.local='';actions.append(preview);
+    }
     if(c.id!==client.state.currentId)actions.append(button('设为当前','button compact',()=>act('select',{contestantId:c.id,lockPrevious:$('#lock-previous').checked},'已切换到 '+c.name)));
     actions.append(button(c.voting==='open'?'锁票':c.voting==='locked'?'重开':'开票','button compact'+(c.voting==='open'?' danger':''),()=>{
       if(c.voting==='locked')confirm('重新开启 '+c.name+' 的投票？',c.role==='mentor'?'重新开票后，未投的观众可以继续砸蛋；已投的鸡蛋仍不可撤回。':'重新开票后，观众可以继续投票或取消之前的投票。',()=>act('open',{contestantId:c.id},'已重新开票'));
@@ -293,7 +296,9 @@ function renderPosterPreview(){
   const wrap=$('#contestant-poster-preview-wrap');
   wrap.style.setProperty('--face-x',face.x+'%');wrap.style.setProperty('--face-y',face.y+'%');
   wrap.style.setProperty('--face-scale',face.scale);
-  applyPortrait($('#contestant-face-preview'),{posterUrl:source,posterFace:face,name:$('#contestant-name').value||'导师'});
+  const saved=getContestant($('#contestant-id').value);
+  applyPortrait($('#contestant-face-preview'),{posterUrl:source,portraitUrl:saved?.portraitUrl,posterFace:face,name:$('#contestant-name').value||'导师'});
+  $('#contestant-art-note').textContent=saved?.portraitUrl?'已配置独立头像，右侧使用完整主体图；下方裁切位置作为海报备用。'+(saved.eggVariants?.length===4?' 四档谢幕图可在「互动配置」中逐一预览。':''):saved?.eggVariants?.length===4?'已配置四档谢幕图，可在「互动配置」中逐一预览。':'';
   ['x','y','scale'].forEach(key=>$('#contestant-face-'+key+'-value').textContent=face[key]+(key==='scale'?'×':'%'));
   updateFaceGuide();
 }

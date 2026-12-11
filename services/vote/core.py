@@ -301,6 +301,8 @@ class VoteStore:
             "id": row["id"], "name": row["name"], "group": row["group_name"],
             "role": row.get("role", "contestant"), "posterUrl": row.get("poster_url", ""),
             "posterFace": json.loads(row.get("poster_face", '{"x":50,"y":28,"scale":1.5}')),
+            "portraitUrl": row.get("portrait_url", ""),
+            "eggVariants": json.loads(row.get("egg_variants", "[]")),
             "order": row["sort_order"], "status": row["status"], "voting": row["voting"],
             "epoch": row["epoch"], "published": bool(row["published"]),
             "votes": max(0, row["raw_votes"] + row["adjustment_total"]) if visible else None,
@@ -635,9 +637,16 @@ class VoteStore:
     def _set_meta(self, key: str, value: Any) -> None:
         self.db.execute("UPDATE meta SET value=? WHERE key=?", (compact(value), key))
 
-    def _upsert_contestant(self, value: Any) -> str:
+    def _media_url(self, value: Any) -> str:
+        if not isinstance(value, str) or value and not re.fullmatch(r"/media/posters/[a-f0-9]{64}\.webp", value):
+            raise DomainError(422, "invalid_input", "请先上传本站图片，再保存演员资料。")
+        if value and hasattr(self, "poster_directory") and not (self.poster_directory / value.rsplit("/", 1)[-1]).is_file():
+            raise DomainError(422, "invalid_input", "这张图片不存在，请重新上传。")
+        return value
+
+    def _upsert_contestant(self, value: Any, *, migrate_role: bool = False) -> str:
         from .live import number
-        if not isinstance(value, dict) or set(value) - {"id", "name", "group", "order", "role", "posterUrl", "posterFace"}:
+        if not isinstance(value, dict) or set(value) - {"id", "name", "group", "order", "role", "posterUrl", "posterFace", "portraitUrl", "eggVariants"}:
             raise DomainError(422, "invalid_input", "演员信息格式不正确。")
         name = self.clean_text(value.get("name"), 60, "演员名称")
         group = self.clean_text(value.get("group", ""), 40, "组别", allow_empty=True)
@@ -646,13 +655,14 @@ class VoteStore:
         role = value.get("role", existing["role"] if existing else "contestant")
         if not isinstance(role, str) or role not in {"contestant", "mentor"}:
             raise DomainError(422, "invalid_input", "演员身份需为选手或导师。")
-        if existing and role != existing["role"] and self.db.execute("SELECT 1 FROM votes WHERE contestant_id=?", (existing_id,)).fetchone():
+        if existing and role != existing["role"] and not migrate_role and self.db.execute("SELECT 1 FROM votes WHERE contestant_id=?", (existing_id,)).fetchone():
             raise DomainError(409, "role_in_use", "已有投票记录的演员不能更改选手/导师身份。")
-        poster = value.get("posterUrl", existing["poster_url"] if existing else "")
-        if not isinstance(poster, str) or poster and not re.fullmatch(r"/media/posters/[a-f0-9]{64}\.webp", poster):
-            raise DomainError(422, "invalid_input", "请先上传本站海报，再保存演员资料。")
-        if poster and hasattr(self, "poster_directory") and not (self.poster_directory / poster.rsplit("/", 1)[-1]).is_file():
-            raise DomainError(422, "invalid_input", "这张海报不存在，请重新上传。")
+        poster = self._media_url(value.get("posterUrl", existing["poster_url"] if existing else ""))
+        portrait = self._media_url(value.get("portraitUrl", existing["portrait_url"] if existing else ""))
+        variants = value.get("eggVariants", json.loads(existing["egg_variants"]) if existing else [])
+        if not isinstance(variants, list) or len(variants) not in {0, 4} or any(not item for item in variants):
+            raise DomainError(422, "invalid_input", "鸡蛋状态图需为空或依次提供原貌、轻度、中度、重度四张图片。")
+        variants = [self._media_url(item) for item in variants]
         face = value.get("posterFace", json.loads(existing["poster_face"]) if existing else {"x": 50, "y": 28, "scale": 1.5})
         if not isinstance(face, dict) or set(face) != {"x", "y", "scale"}:
             raise DomainError(422, "invalid_input", "人脸裁切位置格式不正确。")
@@ -661,7 +671,7 @@ class VoteStore:
         number(face["scale"], 1, 8, "人脸缩放")
         if existing:
             order = self.require_int(value.get("order", existing["sort_order"]), 0, 100000, "顺序")
-            self.db.execute("UPDATE contestants SET name=?,group_name=?,sort_order=?,role=?,poster_url=?,poster_face=? WHERE id=?", (name, group, order, role, poster, compact(face), existing_id))
+            self.db.execute("UPDATE contestants SET name=?,group_name=?,sort_order=?,role=?,poster_url=?,poster_face=?,portrait_url=?,egg_variants=? WHERE id=?", (name, group, order, role, poster, compact(face), portrait, compact(variants), existing_id))
             return existing_id
         count = self.db.execute("SELECT COUNT(*) FROM contestants").fetchone()[0]
         if count >= MAX_CONTESTANTS:
@@ -669,16 +679,17 @@ class VoteStore:
         last_order = self.db.execute("SELECT COALESCE(MAX(sort_order),-1)+1 FROM contestants").fetchone()[0]
         order = self.require_int(value.get("order", last_order), 0, 100000, "顺序")
         contestant_id = "c_" + secrets.token_urlsafe(9)
-        self.db.execute("INSERT INTO contestants(id,name,group_name,sort_order,created_at,role,poster_url,poster_face) VALUES (?,?,?,?,?,?,?,?)", (contestant_id, name, group, order, now_ms(), role, poster, compact(face)))
+        self.db.execute("INSERT INTO contestants(id,name,group_name,sort_order,created_at,role,poster_url,poster_face,portrait_url,egg_variants) VALUES (?,?,?,?,?,?,?,?,?,?)", (contestant_id, name, group, order, now_ms(), role, poster, compact(face), portrait, compact(variants)))
         return contestant_id
 
-    def admin_action(self, admin_session: str, payload: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    def admin_action(self, admin_session: str, payload: dict[str, Any], *, prepared_pack: dict[str, Any] | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
         action = payload.get("action")
         request_id = payload.get("requestId", "")
         expected = payload.get("expectedRevision")
         base_keys = {"action", "expectedRevision", "requestId"}
         fields = {
             "upsert_contestant": {"contestant"}, "import_contestants": {"contestants"},
+            "apply_actor_pack": {"packId", "migrateRoles"},
             "remove_contestant": {"contestantId"}, "select": {"contestantId", "lockPrevious"},
             "open": {"contestantId"}, "lock": {"contestantId"}, "lock_all": set(),
             "set_status": {"contestantId", "status"}, "publish": {"contestantIds", "visible"},
@@ -712,6 +723,9 @@ class VoteStore:
             elif action == "upsert_contestant":
                 effects["contestantId"] = self._upsert_contestant(payload.get("contestant"))
                 detail["id"] = effects["contestantId"]
+            elif action == "apply_actor_pack":
+                from .actor_packs import apply_actor_pack
+                detail = apply_actor_pack(self, payload, prepared_pack)
             elif action == "import_contestants":
                 values = payload.get("contestants")
                 if not isinstance(values, list) or not 1 <= len(values) <= MAX_CONTESTANTS:

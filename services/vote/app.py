@@ -605,11 +605,35 @@ def create_app(config: Config | None = None) -> FastAPI:
         administrator(request)
         return decorate(request, runtime(request).store.state(admin=True))
 
+    @application.get("/api/admin/actor-packs/{pack_id}")
+    async def actor_pack_preview(pack_id: str, request: Request) -> dict[str, Any]:
+        administrator(request)
+        from .actor_packs import load_actor_pack, match_actor_pack
+        pack = await run_in_threadpool(load_actor_pack, pack_id)
+        return match_actor_pack(runtime(request).store, pack)
+
     @application.post("/api/admin/action")
     async def admin_action(payload: dict[str, Any], request: Request) -> dict[str, Any]:
         session_id, _ = administrator(request)
         current = runtime(request)
-        result, effects = current.store.admin_action(session_id, payload)
+        prepared_pack = None
+        if payload.get("action") == "apply_actor_pack":
+            normalized = {key: value for key, value in payload.items() if key != "requestId"}
+            if current.store._dedupe("admin", payload.get("requestId", ""), normalized) is None:
+                from .actor_packs import load_actor_pack, match_actor_pack, materialize_actor_pack
+                if type(payload.get("expectedRevision")) is not int or payload["expectedRevision"] != current.store.meta["revision"]:
+                    raise DomainError(409, "revision_conflict", "另一位管理员已更新状态，请检查最新信息后重试。", state=current.store.state(admin=True))
+                if type(payload.get("migrateRoles", False)) is not bool:
+                    raise DomainError(422, "invalid_input", "migrateRoles 必须是布尔值。")
+                pack = await run_in_threadpool(load_actor_pack, payload.get("packId"))
+                preview = match_actor_pack(current.store, pack)
+                if not preview["ready"]:
+                    raise DomainError(409, "actor_pack_match_failed", "海报与本场演员未能逐一匹配，未修改任何演员。", issues=preview["issues"])
+                if preview["needsRoleMigration"] and payload.get("migrateRoles") is not True:
+                    raise DomainError(409, "role_migration_required", "请明确确认将本包演员转为导师，原有票数和历史记录会完整保留。")
+                # Decoding up to 52 images must not pause the live event loop or hold a DB lock.
+                prepared_pack = await run_in_threadpool(materialize_actor_pack, pack, registry(request).poster_directory)
+        result, effects = current.store.admin_action(session_id, payload, prepared_pack=prepared_pack)
         if "profileUserId" in effects:
             registry(request).propagate_review(current.store, effects["profileUserId"])
             for item in registry(request).runtimes.values():
