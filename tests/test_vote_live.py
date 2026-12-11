@@ -284,6 +284,69 @@ def test_finale_transport_clock_and_stale_screen_cannot_override_new_commands(cl
     assert "serverTime" in client.get("/api/clock", headers={"Cookie": ""}).json()
 
 
+@pytest.mark.parametrize("sample_age,playing,ended,expected", [
+    (350, True, False, 12.55),
+    (2000, True, False, 14.2),
+    (-200, True, False, 12.2),
+    (2001, True, False, 12.2),
+    (-251, True, False, 12.2),
+    (None, True, False, 12.2),
+    (350, False, False, 12.2),
+    (350, True, True, 12.2),
+])
+def test_projector_transit_compensation_is_bounded_and_never_advances_paused_media(
+        client, monkeypatch, sample_age, playing, ended, expected):
+    action(client, "live_mode", mode="finale").raise_for_status()
+    finale = action(client, "finale_transport", command="play").json()["state"]["live"]["finale"]
+    import services.vote.live as module
+    received_at = module.now_ms()
+    monkeypatch.setattr(module, "now_ms", lambda: received_at)
+    payload = {"sourceId": "screen-transit-test", "revision": finale["revision"],
+               "position": 12.2, "playing": playing, "ended": ended}
+    if sample_age is not None:
+        payload["sampledAt"] = received_at - sample_age
+    response = client.post("/api/admin/finale/clock", json=payload)
+    response.raise_for_status()
+    view = response.json()["finale"]
+    assert view["position"] == pytest.approx(expected)
+    assert view["startedAt"] == received_at
+    assert view["playing"] is (playing and not ended)
+    if ended:
+        assert not view["requestedPlaying"]
+
+
+def test_projector_compensation_respects_admin_pause_and_position_limit(client, monkeypatch):
+    action(client, "live_mode", mode="finale").raise_for_status()
+    finale = action(client, "finale_transport", command="pause").json()["state"]["live"]["finale"]
+    import services.vote.live as module
+    received_at = module.now_ms()
+    monkeypatch.setattr(module, "now_ms", lambda: received_at)
+    payload = {"sourceId": "screen-paused-transit", "revision": finale["revision"],
+               "position": 12.0, "playing": True, "sampledAt": received_at - 500}
+    response = client.post("/api/admin/finale/clock", json=payload)
+    response.raise_for_status()
+    assert response.json()["finale"]["position"] == 12
+    assert not response.json()["finale"]["playing"]
+    finale = action(client, "finale_transport", command="play").json()["state"]["live"]["finale"]
+    received_at += 1000
+    payload.update(revision=finale["revision"], position=14399.9, sampledAt=received_at - 500)
+    # Separate source with explicit takeover avoids the independent per-source rate limit.
+    client.post("/api/admin/finale/clock-claim", json={"sourceId": "screen-bounded-transit", "takeover": True}).raise_for_status()
+    payload["sourceId"] = "screen-bounded-transit"
+    response = client.post("/api/admin/finale/clock", json=payload)
+    response.raise_for_status()
+    assert response.json()["finale"]["position"] == 14400
+
+
+@pytest.mark.parametrize("sampled_at", [-1, True, "123456789"])
+def test_projector_sample_timestamp_requires_a_nonnegative_number(client, sampled_at):
+    action(client, "live_mode", mode="finale").raise_for_status()
+    finale = action(client, "finale_transport", command="play").json()["state"]["live"]["finale"]
+    payload = {"sourceId": "screen-invalid-sample", "revision": finale["revision"],
+               "position": 12.0, "playing": True, "sampledAt": sampled_at}
+    assert client.post("/api/admin/finale/clock", json=payload).status_code == 422
+
+
 def test_poster_upload_reencodes_and_static_media_supports_persistent_hash_url(client):
     image = Image.new("RGB", (160, 240), "orange")
     buffer = io.BytesIO()

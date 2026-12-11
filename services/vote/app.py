@@ -85,6 +85,8 @@ class FinaleClockPayload(BaseModel):
     ended: StrictBool = False
     revision: StrictInt = Field(ge=0)
     position: float = Field(ge=0, le=14400, allow_inf_nan=False, strict=True)
+    # Optional for older projector pages; Unix milliseconds on the calibrated server clock.
+    sampledAt: float | None = Field(default=None, ge=0, allow_inf_nan=False, strict=True)
     playing: StrictBool
 
 

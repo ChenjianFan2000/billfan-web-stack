@@ -138,9 +138,12 @@ test('clock requires admin, explicit takeover, stable source ID, buffering repor
     h.setDenied(false);h.setBusy(true);clock.checked=true;clock.dispatchEvent(new h.w.Event('change'));await pause(20);
     assert.equal($('#takeover-clock').hidden,false);assert.equal(clock.checked,false);
     $('#takeover-clock').click();await pause(20);assert.equal(clock.checked,true);assert(h.calls.some(c=>c.body?.takeover===true));
+    h.client.now=()=>Date.now()+125;
+    const sampledAfter=Date.now()+125;
     h.changeLive({mode:'finale',finale:{...h.client.state.live.finale,playing:true,requestedPlaying:true,revision:2}});h.selectFile();await pause(25);
     await until(()=>h.calls.some(c=>c.path.endsWith('/clock')),'clock report');
     const report=h.calls.find(c=>c.path.endsWith('/clock'));assert.equal(report.body.sourceId,'screen-unique-test-id');assert.equal(report.body.revision,2);assert.equal(typeof report.body.playing,'boolean');
+    assert(report.body.sampledAt>=sampledAfter&&report.body.sampledAt<=Date.now()+125,'projector sends the calibrated server time of its media sample');
     clock.checked=false;clock.dispatchEvent(new h.w.Event('change'));await pause(20);assert(h.calls.some(c=>c.body?.release===true));assert.match($('#clock-help').textContent,/已停用/);
     assert.deepEqual(h.errors,[]);
   }finally{h.close();}

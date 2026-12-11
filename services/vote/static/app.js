@@ -1,6 +1,6 @@
 import {VoteClient, storedPreference, setPreference} from './api.js?v=4';
 import {$, $$, node, button, toast, timeText, voteStatus, showStatus, errorMessage, setupModals, openModal, closeModal, renderConnection} from './ui.js?v=4';
-import {LiveMobile} from './mobile-live.js?v=4';
+import {LiveMobile} from './mobile-live.js?v=6';
 
 const client = new VoteClient();
 const page = document.body.dataset.page;

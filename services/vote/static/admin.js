@@ -1,6 +1,6 @@
 import {VoteClient} from './api.js?v=4';
 import {$,$$,node,button,toast,timeText,dateText,voteStatus,showStatus,errorMessage,setupModals,openModal,closeModal,renderConnection} from './ui.js?v=5';
-import {initAdminLive} from './admin-live.js?v=5';
+import {initAdminLive} from './admin-live.js?v=6';
 
 const client=new VoteClient(true);
 let busy=false, selected=new Set(), activeTab='lineup', confirmedAction=null;

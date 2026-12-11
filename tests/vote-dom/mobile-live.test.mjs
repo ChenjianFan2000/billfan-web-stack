@@ -37,7 +37,7 @@ async function fixture(initial=snapshot()){
   const mobile=new module.namespace.LiveMobile(client,{editNickname(){}});mobile.render();w.clearInterval(mobile.tickTimer);
   const change=state=>{client.state=state;client.dispatchEvent(new w.CustomEvent('change',{detail:state}));};
   const close=()=>{mobile.sensor.destroy();w.clearInterval(mobile.tickTimer);dom.window.close();assert.deepEqual(errors,[],'No UI runtime errors');};
-  return {client,mobile,change,close};
+  return {client,mobile,change,close,window:w};
 }
 
 test('mobile progress: new round can submit while old round awaits network, and old finally preserves new slot',async()=>{
@@ -81,5 +81,76 @@ test('mobile progress: a show-context change with identical user and round IDs i
     f.mobile.localProgress=5;const oldFlush=f.mobile.flush();f.client.contextEpoch++;f.change(snapshot('r_first','u_first',2,1));
     assert.equal(f.mobile.inFlight,null);f.client.progressCalls[0].resolve({me:{roundId:'r_first',joined:true,progress:50,sequence:5}});await oldFlush;
     assert.equal(f.mobile.localProgress,2);assert.equal(f.mobile.sequence,1);
+  }finally{f.close();}
+});
+
+const finaleSnapshot=()=>({
+  ...snapshot(),live:{mode:'finale',finale:{playing:true,requestedPlaying:true,position:30,startedAt:Date.now(),auto:true,speed:1.6,density:110}}
+});
+const fakeStars=()=>({
+  cues:{beats:[.2]},starts:0,stops:0,
+  update(config){this.config=config;},start(){this.starts++;},stop(){this.stops++;},setMotion(x,y){this.motion={x,y};}
+});
+
+test('finale audience controls disappear into the sea, return by tap/keyboard, and soft motion keeps the shared song',async()=>{
+  const f=await fixture();
+  try{
+    f.mobile.starfield=fakeStars();f.change(finaleSnapshot());
+    const area=f.mobile.finalePanel,find=selector=>area.querySelector(selector);
+    assert(!area.classList.contains('immersed'),'New audience sees the invitation first');
+    f.mobile.finaleUiUntil=Date.now()-1;f.mobile.updateFinaleControls();
+    assert(area.classList.contains('immersed'));
+    assert.equal(find('.finale-reveal').getAttribute('aria-expanded'),'false');
+    assert.equal(find('.join-finale').tabIndex,-1,'Invisible actions do not trap keyboard focus');
+    find('.finale-reveal').click();
+    assert(!area.classList.contains('immersed'));
+    assert.equal(find('.join-finale').tabIndex,0);
+    find('.finale-calm').click();
+    assert.equal(f.mobile.starfield.reduced,true);
+    assert.equal(f.mobile.starfield.config.auto,true,'Soft motion does not switch off the song score');
+    assert.equal(f.mobile.starfield.config.speed,1.6);
+    assert.equal(f.mobile.starfield.config.density,110);
+    area.dispatchEvent(new f.window.KeyboardEvent('keydown',{key:'Tab',bubbles:true}));
+    find('.finale-calm').focus();f.mobile.finaleUiUntil=Date.now()-1;f.mobile.updateFinaleControls();
+    assert(!area.classList.contains('immersed'),'Keyboard users retain the focused controls');
+    const paused=finaleSnapshot();paused.live.finale.playing=false;paused.live.finale.requestedPlaying=false;f.change(paused);
+    assert(!area.classList.contains('immersed'),'A pause restores visible controls');
+  }finally{f.close();}
+});
+
+test('finale fullscreen and wake lock follow explicit entry, visibility, and leaving the show',async()=>{
+  const f=await fixture();
+  try{
+    const w=f.window,locks=[];let fullscreen=null,fullscreenRequests=0,fullscreenExits=0;
+    Object.defineProperty(w.document,'fullscreenElement',{get:()=>fullscreen,configurable:true});
+    f.mobile.finalePanel.requestFullscreen=()=>{fullscreenRequests++;fullscreen=f.mobile.finalePanel;return Promise.resolve();};
+    w.document.exitFullscreen=()=>{fullscreenExits++;fullscreen=null;return Promise.resolve();};
+    Object.defineProperty(w.navigator,'wakeLock',{value:{request:async()=>{
+      const lock={released:0,release(){this.released++;return Promise.resolve();},addEventListener(){}};
+      locks.push(lock);return lock;
+    }},configurable:true});
+    f.mobile.starfield=fakeStars();f.change(finaleSnapshot());
+    assert.equal(locks.length,0,'Entering the scene does not request wake lock or fullscreen');
+    f.mobile.finalePanel.querySelector('.join-finale').click();await turn();
+    assert.equal(fullscreenRequests,1);assert.equal(locks.length,1);
+    w.document.hidden=true;w.document.dispatchEvent(new w.Event('visibilitychange'));
+    assert.equal(locks[0].released,1);assert(f.mobile.starfield.stops>0);
+    w.document.hidden=false;w.document.dispatchEvent(new w.Event('visibilitychange'));await turn();
+    assert.equal(locks.length,2,'Returning to the show reacquires the requested screen lock');
+    f.change(snapshot());await turn();
+    assert.equal(locks[1].released,1);assert.equal(fullscreenExits,1);
+    assert.equal(f.mobile.finaleAwakeWanted,false);
+  }finally{f.close();}
+});
+
+test('a late wake-lock grant is released when the audience has already left the finale',async()=>{
+  const f=await fixture();
+  try{
+    const pending=deferred();let releases=0;
+    Object.defineProperty(f.window.navigator,'wakeLock',{value:{request:()=>pending.promise},configurable:true});
+    f.mobile.starfield=fakeStars();f.change(finaleSnapshot());f.mobile.joinFinale();
+    f.change(snapshot());
+    pending.resolve({release(){releases++;return Promise.resolve();}});await turn();
+    assert.equal(releases,1);assert.equal(f.mobile.wakeLock,null);
   }finally{f.close();}
 });

@@ -122,7 +122,7 @@
 | `POST /api/admin/posters` | 原始 JPEG/PNG/WebP 字节及对应 Content-Type，最大 3 MiB；返回服务器生成的 `posterUrl`、宽高及字节数 |
 | `GET /media/posters/<hash>.webp`（公开） | 已重编码的不可变海报，散列文件名，长期缓存 |
 | `POST /api/admin/finale/clock-claim` | `{sourceId,takeover?:false,release?:false}`；10秒时钟占用，接管/释放均记录审计 |
-| `POST /api/admin/finale/clock` | `{sourceId,revision:finale.revision,position:秒,playing:boolean,ended?:boolean}`；旧控制版本返回409，不递增控制版本 |
+| `POST /api/admin/finale/clock` | `{sourceId,revision:finale.revision,position:秒,sampledAt?:Unix毫秒\|null,playing:boolean,ended?:boolean}`；旧控制版本返回409，不递增控制版本 |
 
 `progress` 是累计有效前进次数，不是百分比。只有同一轮次且递增序列可更新；相同序列/相同内容重试返回已确认状态，相同序列不同内容返回409。客户端用 `me.raffle.sequence` 合并，不能只比较 `me.version`，因为进度不逐次写入用户版本。
 
@@ -148,6 +148,8 @@
 概率权重必须为正且不随进度下降，第一档 `minProgress=0`，最多12档。开奖先保留已指定者，再按权重随机抽取剩余名额且不重复。普通接口不返回指定名单。历史轮次/奖种快照/最终名单可从完整导出取得。
 
 片尾参数范围：BPM 40–240，rhythm 为 `straight|half|double|swing`，hue 0–360，saturation 0–100，density 10–180，speed 0.1–4，offsetMs −60000–60000。
+
+`auto=true` 时，前端使用本曲 v2 数据里的实际瞬态与四拍色彩编排，`bpm/rhythm/hue` 仅保留为切回手动模式后的设置；`saturation/density/speed/offsetMs` 仍生效。歌曲采样时间为共享媒体位置减去 `offsetMs/1000`，正偏移让星海延后。这些视觉参数不会更改 MV 自身的播放速度或音频。
 
 ### live 状态与增量事件
 
@@ -184,5 +186,13 @@
 客户端先验证 `streamId` 和场次控制 `revision`，再验证轮次或 `finale.revision`，最后检查采样时间。旧快照不能覆盖更晚的进度或媒体时间。模式变化继续通过立即发送的 `state/admin_state` 通知。
 
 `finale.position` 是 `startedAt` 时刻的位置；播放时加 `(服务器当前时间-startedAt)/1000`。`requestedPlaying` 是后台的播放意图，`playing` 是视频实际可用状态：视频缓冲会令 playing=false，但不撤销后台播放意图。大屏恢复后可继续播放并报告新的有效时钟，避免缓冲导致循环暂停。大屏失联8秒后冻结，明确释放时恢复服务器时钟。移动端不下载视频或原始音频。
+
+### 大屏播放采样时间
+
+大屏应在读取 `video.currentTime` 时用已校准的服务器时间填写 `sampledAt`，随后发送报告。该可选字段接受非负、有限的 JSON 数值或 `null`，不接受字符串、布尔值或无限值；旧大屏不传此字段时继续沿用原有行为。
+
+服务器在收到报告时计算 `age = 当前服务器时间 - sampledAt`。只有报告实际生效为播放中（后台仍要求播放、报告 `playing=true`、且没有 `ended=true`）并且 `age` 在 **−250 至 2000 毫秒，含边界** 时，才把 `max(age,0)/1000` 加到上报位置，校正为接收时的位置；最终位置仍不超过 14400 秒。负的微小时间差只作时钟估计容差，不把播放位置往回减。过旧或明显超前的时间戳不参与补偿，但合法报告的位置本身仍接收。暂停、缓冲、结束或后台已暂停时不作外推。
+
+`sampledAt` 不改变时钟占用、鉴权、控制版本和频率限制。它补偿的是本次上行报告的传输时间，不是完整网络往返时间，也不能估计现场扬声器的播放延迟；后者通过统一的 `offsetMs` 彩排校准。新大屏会发送此字段，而旧后端禁止未知字段，因此应将后端与静态资源部署为同一 release。
 
 操作说明、部署要求及本机测试范围见 [LIVE_SHOW.md](LIVE_SHOW.md)。

@@ -1,5 +1,5 @@
 import {VoteClient, requestId} from './api.js?v=4';
-import {Starfield, finaleTime, loadFinaleCues} from './finale.js?v=4';
+import {Starfield, finaleTime, loadFinaleCues} from './finale.js?v=6';
 
 const $ = selector => document.querySelector(selector);
 const make = (tag, className = '', text) => {const e=document.createElement(tag);e.className=className;if(text!==undefined)e.textContent=String(text);return e;};
@@ -206,7 +206,9 @@ async function sendClock(force=false){
   const finale=live().finale||{};if(!Number.isInteger(finale.revision))return;
   lastClockAt=Date.now();clockInFlight=true;
   try{
-    await client.api('/api/admin/finale/clock',{method:'POST',body:JSON.stringify({sourceId:clockSourceId,ended:video.ended,revision:finale.revision,position:Number(video.currentTime)||0,playing:!!desiredPlaying(finale)&&!video.paused&&!video.ended&&!video.seeking&&!mediaWaiting&&video.readyState>=3&&!document.hidden})});
+    const position=Number(video.currentTime)||0;
+    const sampledAt=client.now();
+    await client.api('/api/admin/finale/clock',{method:'POST',body:JSON.stringify({sourceId:clockSourceId,ended:video.ended,revision:finale.revision,position,sampledAt,playing:!!desiredPlaying(finale)&&!video.paused&&!video.ended&&!video.seeking&&!mediaWaiting&&video.readyState>=3&&!document.hidden})});
   }catch(error){
     if(error.status===401||error.status===403){clockEnabled=false;$('#screen-clock').checked=false;$('#clock-help').textContent='管理会话已失效。本页仍可显示；请登录管理端后重新启用本机 MV 同步。';notice('本机 MV 同步需要有效的管理会话。');}
     else if(error.code==='clock_in_use'){clockEnabled=false;$('#screen-clock').checked=false;$('#takeover-clock').hidden=false;$('#clock-help').textContent='另一台大屏正在同步手机。如需改用本机，请明确点击“接管本机同步时钟”。';}

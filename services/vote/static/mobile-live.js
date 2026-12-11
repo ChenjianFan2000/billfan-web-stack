@@ -17,6 +17,10 @@ export class LiveMobile {
     this.lastStroke = 0; this.flushAt = 0; this.batch = null; this.inFlight = null;
     this.joinRequest = null; this.joining = false; this.progressIdentity = -1; this.progressContext = -1;
     this.armed = false; this.throwing = false; this.armGeneration = 0;
+    this.finaleUiUntil = 0; this.finalePlaying = false;
+    this.reducedPreference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    this.themeColor = document.querySelector('meta[name="theme-color"]');
+    this.defaultThemeColor = this.themeColor?.getAttribute('content') || '#991401';
     this.panel = node('section', 'live-interaction'); this.panel.id = 'live-interaction'; this.panel.hidden = true;
     this.panel.innerHTML = `
       <header class="interaction-heading"><span class="interaction-brand">旦口 · LIVE</span><button class="live-nickname" type="button">我的昵称</button></header>
@@ -31,7 +35,12 @@ export class LiveMobile {
         <p class="motion-status" role="status"></p><p class="swim-sample-note">赛道仅展示部分玩家 · 你的已确认进度会自动保存</p>
         <section class="raffle-results" aria-live="polite" hidden><p class="eyebrow">LUCK FOUND YOU</p><h2 class="raffle-result-title">幸运名单揭晓</h2><ul class="raffle-winners"></ul></section>
       </section>
-      <section class="phone-finale live-view" data-view="finale" hidden><canvas class="phone-stars" aria-hidden="true"></canvas><div class="phone-finale-caption"><p class="eyebrow">ONE LAST SONG. ALL OF US.</p><h1>你就说旦口不旦口</h1><p class="finale-play-status">等待主持人播放片尾曲</p></div><div class="finale-tools"><button class="text-button enable-motion" type="button">开启晃动星空</button><button class="text-button finale-calm" type="button" aria-pressed="false">减弱动效</button><p class="motion-status" role="status"></p></div></section>`;
+      <section class="phone-finale live-view" data-view="finale" hidden aria-label="跟着音乐一起呼吸的星海">
+        <canvas class="phone-stars" aria-hidden="true"></canvas>
+        <button class="finale-reveal" type="button" aria-label="显示星海控制" aria-controls="finale-phone-controls" aria-expanded="true"></button>
+        <div class="phone-finale-caption"><p class="eyebrow">ONE SONG. ONE OCEAN OF STARS.</p><span class="finale-star-mark" aria-hidden="true">✦</span><h1>举起这一点星光<br>我们就是星海</h1><p class="finale-song-title">《你就说旦口不旦口》</p><p class="finale-play-status" role="status">等待主持人播放片尾曲</p><button class="join-finale" type="button">举起手机 · 点亮星海 <span aria-hidden="true">↗</span></button><p class="finale-brightness-hint">屏幕亮一些，今晚我们都发光。</p></div>
+        <div id="finale-phone-controls" class="finale-tools"><div class="finale-tool-row"><button class="text-button enable-motion" type="button">开启晃动感应</button><button class="text-button finale-calm" type="button" aria-pressed="false">减弱动效</button></div><p class="motion-status" role="status"></p><p class="finale-touch-hint">轻划屏幕也能拨动星海 · 轻点唤回控制</p></div>
+      </section>`;
     $('.public-main')?.append(this.panel);
     this.mentor = node('section', 'mentor-interaction'); this.mentor.hidden = true;
     this.mentor.innerHTML = `
@@ -51,6 +60,7 @@ export class LiveMobile {
     $('.vote-area')?.after(this.mentor);
     this.panel.querySelector('.live-nickname').addEventListener('click', editNickname);
     [this.panel, this.mentor].forEach(root => root.querySelectorAll('.enable-motion').forEach(button => button.addEventListener('click', () => {
+      if (this.mode === 'finale') this.revealFinaleControls();
       this.sensor.setActive(true); this.sensor.request();
     })));
     $('.arm-egg', this.mentor).addEventListener('click', () => this.arm());
@@ -59,10 +69,24 @@ export class LiveMobile {
     $('.motion-sensitivity', this.mentor).addEventListener('change', event => this.sensor.setSensitivity(event.target.value));
     $('.join-raffle', this.panel).addEventListener('click', () => this.join());
     $('.stroke-button', this.panel).addEventListener('click', () => this.stroke());
-    $('.finale-calm', this.panel).addEventListener('click', event => {
-      this.calm = !this.calm; event.target.setAttribute('aria-pressed', String(this.calm));
-      event.target.textContent = this.calm ? '恢复动效' : '减弱动效'; this.renderFinale();
+    $('.finale-calm', this.panel).addEventListener('click', () => {
+      this.calm = !this.calm; this.revealFinaleControls(); this.renderFinale();
     });
+    this.finalePanel = $('.phone-finale', this.panel);
+    $('.join-finale', this.panel).addEventListener('click', () => this.joinFinale());
+    $('.finale-reveal', this.panel).addEventListener('click', () => {
+      if (Date.now() - (this.lastFinaleDragAt || 0) > 400) this.revealFinaleControls();
+    });
+    this.finalePanel.addEventListener('keydown', event => {
+      if (event.key === 'Tab') { this.finaleKeyboardFocus = true; this.revealFinaleControls(); }
+      if (event.key === 'Escape') { this.finaleKeyboardFocus = false; this.finaleUiUntil = 0; this.updateFinaleControls(); }
+    });
+    this.finalePanel.addEventListener('focusin', () => {
+      if (Date.now() - (this.finalePointerAt || 0) > 500) this.finaleKeyboardFocus = true;
+      if (this.finaleKeyboardFocus) this.revealFinaleControls();
+    });
+    this.reducedPreference?.addEventListener?.('change', () => { if (this.mode === 'finale') this.renderFinale(); });
+    this.bindFinaleTouch();
     this.bindSwipe($('.egg-scene', this.mentor), () => this.throwEgg(), true);
     this.bindSwipe($('.swim-sea', this.panel), () => this.stroke(), false);
     this.sensor.addEventListener('status', () => this.renderMotion());
@@ -75,13 +99,18 @@ export class LiveMobile {
         $('.egg-float', this.mentor).style.setProperty('--tilt-y', (y * 17).toFixed(1) + 'px');
         $('.egg-float', this.mentor).style.setProperty('--tilt-r', (x * 19).toFixed(1) + 'deg');
       }
-      if (this.mode === 'finale') this.starfield?.setMotion(x, y);
+      if (this.mode === 'finale' && !this.finaleTouching) this.starfield?.setMotion(x, y);
     };
     this.sensor.addEventListener('tilt', tilt); this.sensor.addEventListener('frame', tilt);
     this.tickTimer = setInterval(() => this.tick(), 250);
     client.addEventListener('change', () => this.render());
     client.addEventListener('connection', () => this.render());
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.cancelArm(); else this.render(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { this.cancelArm(); this.starfield?.stop(); this.finaleTouching = false; this.releaseFinaleWakeLock(); }
+      else { this.render(); this.requestFinaleWakeLock(); }
+    });
+    window.addEventListener('pagehide', () => { this.starfield?.stop(); this.sensor.setActive(false); this.releaseFinaleWakeLock(); });
+    window.addEventListener('pageshow', () => { this.render(); this.requestFinaleWakeLock(); });
     this.renderMotion();
   }
   contestant() { return this.client.state?.contestants?.find(c => c.id === this.client.state.currentId); }
@@ -287,32 +316,133 @@ export class LiveMobile {
     $('.raffle-clock', this.panel).classList.toggle('final-seconds', seconds <= 5 && round.status === 'running');
     if (!seconds) { $('.stroke-button', this.panel).disabled = true; this.renderProgress(); }
   }
+  revealFinaleControls() {
+    this.finaleUiUntil = Date.now() + 5500;
+    this.updateFinaleControls();
+  }
+  updateFinaleControls() {
+    if (this.mode !== 'finale') return;
+    const playing = Boolean(this.client.state?.live?.finale?.playing);
+    const focused = this.finaleKeyboardFocus && this.finalePanel.contains(document.activeElement);
+    const immersed = playing && !focused && Date.now() >= this.finaleUiUntil;
+    if (this.finalePanel.classList.contains('immersed') === immersed) return;
+    this.finalePanel.classList.toggle('immersed', immersed);
+    $('.finale-reveal', this.panel).setAttribute('aria-expanded', String(!immersed));
+    for (const element of this.finalePanel.querySelectorAll('.phone-finale-caption, .finale-tools')) {
+      // Older embedded browsers may not implement inert; tabindex is also restored.
+      element.inert = immersed;
+      element.setAttribute('aria-hidden', String(immersed));
+      element.querySelectorAll('button').forEach(button => { button.tabIndex = immersed ? -1 : 0; });
+      if (immersed && element.contains(document.activeElement)) document.activeElement.blur?.();
+    }
+  }
+  bindFinaleTouch() {
+    const area = this.finalePanel;
+    const begin = (x, y, target) => {
+      this.finaleKeyboardFocus = false; this.finalePointerAt = Date.now();
+      if (target.closest?.('.finale-tools, .join-finale')) return;
+      this.finaleTouching = true; this.finaleTouchStart = {x, y};
+    };
+    const move = (x, y) => {
+      if (!this.finaleTouching || this.mode !== 'finale') return;
+      const rect = area.getBoundingClientRect();
+      if (rect.width && rect.height) this.starfield?.setMotion((x - rect.left) / rect.width * 2 - 1, (y - rect.top) / rect.height * 2 - 1);
+      if (Math.hypot(x - this.finaleTouchStart.x, y - this.finaleTouchStart.y) > 12) this.lastFinaleDragAt = Date.now();
+    };
+    const finish = () => { this.finaleTouching = false; this.starfield?.setMotion(0, 0); };
+    if (window.PointerEvent) {
+      area.addEventListener('pointerdown', event => begin(event.clientX, event.clientY, event.target), {passive: true});
+      area.addEventListener('pointermove', event => move(event.clientX, event.clientY), {passive: true});
+      area.addEventListener('pointerup', finish, {passive: true});
+      area.addEventListener('pointercancel', finish, {passive: true});
+      area.addEventListener('pointerleave', finish, {passive: true});
+    } else {
+      area.addEventListener('touchstart', event => { const p = event.touches[0]; if (p) begin(p.clientX, p.clientY, event.target); }, {passive: true});
+      area.addEventListener('touchmove', event => { const p = event.touches[0]; if (p) move(p.clientX, p.clientY); }, {passive: true});
+      area.addEventListener('touchend', finish, {passive: true});
+      area.addEventListener('touchcancel', finish, {passive: true});
+    }
+  }
+  joinFinale() {
+    if (this.mode !== 'finale') return;
+    this.finaleAwakeWanted = true;
+    // Both requests originate in this click. Full-viewport CSS remains the fallback
+    // in iOS/embedded browsers that do not offer the Fullscreen API.
+    try {
+      if (!document.fullscreenElement) this.finalePanel.requestFullscreen?.({navigationUI: 'hide'})?.catch?.(() => {});
+    } catch (_) { /* The same canvas already fills the visible viewport. */ }
+    this.requestFinaleWakeLock();
+    $('.join-finale', this.panel).textContent = '星海已点亮 · 再次全屏 ↗';
+    this.revealFinaleControls();
+  }
+  async requestFinaleWakeLock() {
+    if (!this.finaleAwakeWanted || this.mode !== 'finale' || document.hidden || !navigator.wakeLock?.request || this.wakeLock || this.wakeRequest) return;
+    const request = {}; this.wakeRequest = request;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      if (this.wakeRequest !== request || !this.finaleAwakeWanted || this.mode !== 'finale' || document.hidden) { await lock.release(); return; }
+      this.wakeLock = lock;
+      lock.addEventListener?.('release', () => { if (this.wakeLock === lock) this.wakeLock = null; });
+    } catch (_) { /* Wake lock is an optional browser capability. */ }
+    finally { if (this.wakeRequest === request) this.wakeRequest = null; }
+  }
+  releaseFinaleWakeLock() {
+    this.wakeRequest = null;
+    const lock = this.wakeLock; this.wakeLock = null;
+    try { lock?.release()?.catch?.(() => {}); } catch (_) { /* Already released. */ }
+  }
+  updateFinaleStatus() {
+    const finale = this.client.state?.live?.finale || {};
+    const text = this.starfield && !this.starfield.cues?.beats?.length && finale.auto !== false ? '正在准备歌曲光谱，请保持页面打开。' :
+      !this.client.live ? '正在重连现场 · 已保留当前星海' :
+      finale.clockStale ? '等待现场声音重新连上星海' :
+      finale.playing ? '同一段旋律，同一次心跳。' :
+      finale.requestedPlaying ? '正在对齐现场的声音…' : finale.position > 0 ? '音乐暂歇，星海等你。' : '等待主持人播放片尾曲';
+    const status = $('.finale-play-status', this.panel);
+    if (status.textContent !== text) status.textContent = text;
+  }
   async renderFinale() {
     if (this.mode !== 'finale') { this.starfield?.stop(); return; }
     const finale = this.client.state?.live?.finale || {};
-    $('.finale-play-status', this.panel).textContent = finale.playing ? '让你的星光，跟着全场一起流动。' : '等待主持人播放片尾曲';
+    if (this.finalePlaying !== Boolean(finale.playing)) { this.finalePlaying = Boolean(finale.playing); this.revealFinaleControls(); }
+    this.updateFinaleStatus();
     $('.phone-finale', this.panel).classList.toggle('playing', Boolean(finale.playing));
+    const reduced = Boolean(this.calm || this.reducedPreference?.matches);
+    const calmButton = $('.finale-calm', this.panel);
+    calmButton.setAttribute('aria-pressed', String(reduced));
+    calmButton.textContent = this.reducedPreference?.matches ? '系统已减弱动效' : reduced ? '恢复动效' : '减弱动效';
+    calmButton.disabled = Boolean(this.reducedPreference?.matches);
+    this.updateFinaleControls();
     try {
       if (!this.starfield) {
-        this.finaleImport ||= import('./finale.js?v=4');
+        this.finaleImport ||= import('./finale.js?v=6');
         const {Starfield} = await this.finaleImport;
-        if (this.mode !== 'finale') return;
-        this.starfield ||= new Starfield($('.phone-stars', this.panel), {mobile: true});
+        if (this.mode !== 'finale' || document.hidden) return;
+        this.starfield ||= new Starfield($('.phone-stars', this.panel), {mobile: true, seed: this.client.state?.me?.id || 'audience'});
       }
-      const config = this.client.state.live.finale;
-      this.starfield.update(this.calm ? {...config, speed: .15, density: .25, auto: false} : config, () => this.client.now());
-      this.starfield.start();
-    } catch (_) { $('.finale-play-status', this.panel).textContent = '正在准备星空，请保持页面打开。'; }
+      // Soft motion preserves the common score and percussion timing.
+      this.starfield.reduced = Boolean(this.calm || this.reducedPreference?.matches);
+      this.starfield.update(this.client.state?.live?.finale || {}, () => this.client.now());
+      if (document.hidden) this.starfield.stop(); else this.starfield.start();
+    } catch (_) { this.finaleImport = null; $('.finale-play-status', this.panel).textContent = '正在准备星空，请保持页面打开。'; }
   }
   renderMotion() {
     [this.panel, this.mentor].forEach(root => root.querySelectorAll('.motion-status').forEach(p => { p.textContent = motionMessages[this.sensor.status] || motionMessages.idle; }));
+    $('.finale-tools .motion-status', this.panel).textContent = this.sensor.status === 'idle' ? '开启晃动感应，让星光随着你的手轻轻流动。' :
+      this.sensor.status === 'ready' ? '晃动感应已就绪 · 一起轻轻摇摆' : motionMessages[this.sensor.status] || motionMessages.idle;
+    if (this.mode === 'finale' && ['denied', 'unsupported', 'no-data', 'insecure'].includes(this.sensor.status)) this.revealFinaleControls();
   }
   render() {
     const state = this.client.state; if (!state) return;
     const mode = state.live?.mode || 'vote';
     if (mode !== this.mode) {
       this.cancelArm(); this.mode = mode;
-      if (mode !== 'finale') this.starfield?.stop();
+      this.themeColor?.setAttribute('content', mode === 'finale' ? '#050817' : this.defaultThemeColor);
+      if (mode !== 'finale') {
+        this.starfield?.stop(); this.starfield?.setMotion(0, 0); this.finaleTouching = false;
+        this.finaleAwakeWanted = false; this.releaseFinaleWakeLock();
+        if (document.fullscreenElement === this.finalePanel) { try { document.exitFullscreen?.()?.catch?.(() => {}); } catch (_) { /* Optional fullscreen. */ } }
+      } else { this.finaleUiUntil = Date.now() + 6500; this.finaleKeyboardFocus = false; }
     }
     this.panel.hidden = mode === 'vote';
     document.body.classList.toggle('live-takeover', mode !== 'vote');
@@ -337,5 +467,6 @@ export class LiveMobile {
       this.clockProbeAt = Date.now() + 42000 + Math.random() * 9000;
       this.client.api('/api/clock').catch(() => {});
     }
+    if (this.mode === 'finale') { this.updateFinaleControls(); this.updateFinaleStatus(); }
   }
 }
